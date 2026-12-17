@@ -213,6 +213,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
           method: 'PUT',
           signal,
           headers: {
+            'Content-Type': 'application/octet-stream',
             'Content-Range': `bytes ${startOffset}-${endOffset - 1}/${file.size}`,
             'Content-Length': String(chunk.size)
           },
