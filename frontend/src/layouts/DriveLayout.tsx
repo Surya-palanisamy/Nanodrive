@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Suspense, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Outlet, useOutletContext, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Archive,
@@ -45,7 +45,7 @@ const menu: Array<{ label: string; icon: typeof FileArchive; href: string; disab
   { label: 'Shared With Me', icon: Share2, href: '/shared' },
   { label: 'Recycle Bin', icon: Trash2, href: '/trash' },
   { label: 'Activity Log', icon: History, href: '/activity' },
-  { label: 'Setting', icon: Settings, href: '/settings' },
+  { label: 'Settings', icon: Settings, href: '/settings' },
   { label: 'API Keys', icon: Braces, href: '/api' },
 ]
 
@@ -167,7 +167,7 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
   }
 
   return (
-    <aside className="flex h-full w-64 flex-col border-slate-200/60 bg-slate-50/40 backdrop-blur-xl p-4 lg:border-r">
+    <aside className="flex h-full w-64 flex-col overflow-y-auto border-slate-200/60 bg-slate-50/40 backdrop-blur-xl p-4 lg:border-r">
       <div className="flex items-center gap-2.5 pb-3 pt-1">
         <BrandLogo className="h-8 w-8" />
         <span className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">NanoDrive</span>
@@ -289,12 +289,14 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
 }
 
 type ConnectedAccount = {
+  displayName?: string | null
   id: string
   email: string
   provider: string
 }
 
 export type DriveLayoutContext = {
+  accounts: ConnectedAccount[]
   setHeaderActions: (actions: ReactNode) => void
 }
 
@@ -480,7 +482,10 @@ export function DriveLayout() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setInfoOpen(false)
+      if (event.key === 'Escape') {
+        setInfoOpen(false)
+        setSidebarOpen(false)
+      }
     }
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Node
@@ -502,7 +507,7 @@ export function DriveLayout() {
           <Sidebar user={user} storage={storage} breakdown={breakdown} onLogout={logout} />
         </div>
         <div className={cn('fixed inset-0 z-40 bg-slate-950/40 transition-opacity lg:hidden', sidebarOpen ? 'opacity-100' : 'pointer-events-none opacity-0')} onClick={() => setSidebarOpen(false)} />
-        <div className={cn('fixed inset-y-0 left-0 z-50 transform bg-white shadow-2xl transition-transform duration-300 ease-out lg:hidden', sidebarOpen ? 'translate-x-0' : '-translate-x-full')}>
+        <div inert={!sidebarOpen} className={cn('fixed inset-y-0 left-0 z-50 transform bg-white shadow-2xl transition-transform duration-300 ease-out lg:hidden', sidebarOpen ? 'translate-x-0' : '-translate-x-full')}>
           <div className="absolute right-4 top-4 z-10">
             <Button variant="outline" size="icon" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)}>
               <X className="h-5 w-5" />
@@ -538,7 +543,7 @@ export function DriveLayout() {
             <div className="relative w-full min-w-0 flex-1 lg:max-w-sm xl:max-w-xl">
               <form onSubmit={searchFiles} className="relative w-full">
                 <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
-                <Input value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Search Documents" className="pl-11 pr-12" />
+                <Input value={searchValue} onChange={(event) => setSearchValue(event.target.value)} aria-label="Search files" placeholder="Search files" className="pl-11 pr-12" />
                 <button type="button" onClick={() => setFiltersOpen(!filtersOpen)} className={cn("absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 transition-colors", filtersOpen && "text-blue-600 hover:text-blue-700")} aria-label="Search filters"><SlidersHorizontal className="h-5 w-5" /></button>
               </form>
 
@@ -619,7 +624,9 @@ export function DriveLayout() {
               {infoOpen ? <SystemInfoDropdown storage={storage} /> : null}
             </div>
           </header>
-          <Outlet context={{ setHeaderActions } satisfies DriveLayoutContext} />
+          <Suspense fallback={<p role="status" className="py-8">Loading…</p>}>
+            <Outlet context={{ setHeaderActions, accounts } satisfies DriveLayoutContext} />
+          </Suspense>
         </section>
       </div>
 

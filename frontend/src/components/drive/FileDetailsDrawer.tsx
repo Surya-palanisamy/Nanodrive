@@ -18,8 +18,8 @@ function DetailRow({ icon: Icon, label, value }: { icon: typeof Tag; label: stri
 export function FileDetailsDrawer({ open, file, onClose }: { open: boolean; file: FileItem | null; onClose: () => void }) {
   return (
     <>
-      <button className={open ? 'fixed inset-0 z-40 bg-slate-950/30' : 'pointer-events-none fixed inset-0 z-40 bg-slate-950/0'} aria-label="Close file details" onClick={onClose} />
-      <aside className={open ? 'fixed right-0 top-0 z-50 h-full w-full max-w-md translate-x-0 border-l border-slate-200 bg-white shadow-2xl transition-transform duration-300' : 'fixed right-0 top-0 z-50 h-full w-full max-w-md translate-x-full border-l border-slate-200 bg-white shadow-2xl transition-transform duration-300'}>
+      <button inert={!open} className={open ? 'fixed inset-0 z-40 bg-slate-950/30' : 'pointer-events-none fixed inset-0 z-40 bg-slate-950/0'} aria-label="Close file details" onClick={onClose} />
+      <aside inert={!open} className={open ? 'fixed right-0 top-0 z-50 h-full w-full max-w-md translate-x-0 border-l border-slate-200 bg-white shadow-2xl transition-transform duration-300' : 'fixed right-0 top-0 z-50 h-full w-full max-w-md translate-x-full border-l border-slate-200 bg-white shadow-2xl transition-transform duration-300'}>
         <div className="flex items-center justify-between border-b border-slate-200 p-5">
           <div>
             <h2 className="text-xl font-extrabold">File Details</h2>

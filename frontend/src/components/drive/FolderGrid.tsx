@@ -33,10 +33,10 @@ const scaleConfig: Record<FolderSizeScale, {
   },
   md: {
     grid: 'grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5',
-    card: 'min-h-36 p-4 sm:min-h-48 sm:p-6',
-    icon: 'h-14 w-14 sm:h-20 sm:w-20',
-    title: 'text-sm mt-3 sm:mt-5 sm:text-lg',
-    sub: 'text-xs mt-1 sm:text-sm',
+    card: 'min-h-28 p-3 sm:p-4 items-start',
+    icon: 'h-9 w-9',
+    title: 'text-sm mt-3 text-left',
+    sub: 'text-xs mt-1 text-left',
     iconMt: '',
   },
   lg: {
@@ -66,7 +66,7 @@ export function FolderGrid({
 }) {
   const cfg = scaleConfig[sizeScale]
   return (
-    <div className={cn('mt-6 grid', cfg.grid, mobileTwoColumns && sizeScale === 'md' && 'grid-cols-2')}>
+    <div className={cn('mt-3 grid', cfg.grid, mobileTwoColumns && sizeScale === 'md' && 'grid-cols-2')}>
       {items.map((folder) => (
         <Card
           key={folder.id || folder.name}
@@ -82,19 +82,21 @@ export function FolderGrid({
             if (fileId && folder.id) onDropItem?.(fileId, folder.id)
           }}
           className={cn(
-            'group relative flex cursor-pointer flex-col items-center justify-center transition hover:-translate-y-1 hover:shadow-xl',
+            'group relative flex cursor-pointer flex-col items-center justify-center transition hover:-translate-y-0.5 hover:shadow-md',
             cfg.card,
           )}
         >
           <button
-            className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 sm:right-3 sm:top-3"
+            className="absolute z-10 right-2 top-2 flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 sm:right-3 sm:top-3"
             onClick={(event) => { event.stopPropagation(); onFolderMenu?.(event, folder) }}
             aria-label={`Open ${folder.name} menu`}
           >
             <MoreVertical className="h-4 w-4" />
           </button>
           <FolderVisual folder={folder} className={cn('transition group-hover:scale-110', cfg.icon)} />
-          <h2 className={cn('line-clamp-2 text-center font-extrabold leading-tight', cfg.title)}>{folder.name}</h2>
+          <h2 className={cn('line-clamp-2 text-center font-extrabold leading-tight', cfg.title)}>
+            <button type="button" className="text-inherit before:absolute before:inset-0" title={folder.name}>{folder.name}</button>
+          </h2>
           <p className={cn('line-clamp-1 text-center text-slate-500', cfg.sub)}>{folder.updated}</p>
         </Card>
       ))}
