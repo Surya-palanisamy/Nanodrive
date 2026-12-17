@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type InputHTMLAttributes, type MouseEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Archive, CheckCircle, ClipboardPaste, Download, FolderInput, FolderPlus, LayoutGrid, List, RefreshCw, Star, Trash2, Upload, X } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { Archive, CheckCircle, ClipboardPaste, Download, FolderInput, FolderPlus, LayoutGrid, List, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DummyModal } from '@/components/drive/DummyModal'
@@ -24,7 +24,6 @@ import { useDriveLayoutActions } from '@/layouts/DriveLayout'
 
 type BackendFile = { id: string; name: string; mimeType: string; sizeBytes: string; createdAt: string; starredAt?: string | null; archivedAt?: string | null; lastOpenedAt?: string | null; folderId?: string | null; connectedAccount?: { email: string; provider: string }; folder?: { id: string; name: string } | null }
 type BackendFolder = { id: string; name: string; color: string; iconUrl?: string | null; parentId?: string | null; providerFolderId?: string | null; updatedAt: string }
-type ConnectedAccount = { id: string; provider: string; email: string; displayName?: string | null; status: string }
 
 type FileViewMode = 'list' | 'grid'
 
@@ -69,7 +68,6 @@ function FolderAppearanceFields({ color, iconUrl, onColorChange, onIconChange }:
 }
 
 export function AllFilesPage() {
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeFolderId = searchParams.get('folderId')
   const searchQuery = searchParams.get('q')?.trim() ?? ''
@@ -89,7 +87,6 @@ export function AllFilesPage() {
   const [previewError, setPreviewError] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
   const [files, setFiles] = useState<FileItem[]>([])
-  const [folders, setFolders] = useState<FolderItem[]>([])
   const [allFolders, setAllFolders] = useState<FolderItem[]>([])
   const [selectedFiles, setSelectedFiles] = useState<UploadCandidate[]>([])
   const [selectedFolderPaths, setSelectedFolderPaths] = useState<string[]>([])
@@ -127,11 +124,17 @@ export function AllFilesPage() {
   const [inviteMessage, setInviteMessage] = useState('')
   const [inviting, setInviting] = useState(false)
   const previewVideoRef = useRef<HTMLVideoElement | null>(null)
-  const { setHeaderActions } = useDriveLayoutActions()
-  const [connectedAccounts, setConnectedAccounts] = useState<ConnectedAccount[]>([])
+  const { setHeaderActions, accounts: connectedAccounts } = useDriveLayoutActions()
   const [selectedTargetAccountId, setSelectedTargetAccountId] = useState('')
 
+  const fileRequest = useRef(0)
+  const folderRequest = useRef(0)
+  const [listing, setListing] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const folders = allFolders.filter(folder => (folder.parentId ?? null) === activeFolderId)
+
   async function loadFiles() {
+    const request = ++fileRequest.current
     const params = new URLSearchParams()
     if (activeFolderId) params.set('folderId', activeFolderId)
     if (searchQuery) params.set('q', searchQuery)
@@ -153,17 +156,24 @@ export function AllFilesPage() {
 
     const query = params.toString()
     const path = query ? `/files?${query}` : '/files'
-    const data = await apiFetch<{ files: BackendFile[] }>(path)
-    setFiles(data.files.map(mapFile))
+    try {
+      const data = await apiFetch<{ files: BackendFile[] }>(path)
+      if (request !== fileRequest.current) return
+      setFiles(data.files.map(mapFile))
+      setFailed(false)
+    } catch (error) {
+      if (request !== fileRequest.current) return
+      setFailed(true)
+      throw error
+    } finally {
+      if (request === fileRequest.current) setListing(false)
+    }
   }
 
   async function loadFolders() {
-    const visiblePath = activeFolderId ? `/folders?parentId=${activeFolderId}` : '/folders'
-    const [visibleData, allData] = await Promise.all([
-      apiFetch<{ folders: BackendFolder[] }>(visiblePath),
-      apiFetch<{ folders: BackendFolder[] }>('/folders?all=1'),
-    ])
-    setFolders(visibleData.folders.map(mapFolder))
+    const request = ++folderRequest.current
+    const allData = await apiFetch<{ folders: BackendFolder[] }>('/folders?all=1')
+    if (request !== folderRequest.current) return
     setAllFolders(allData.folders.map(mapFolder))
   }
 
@@ -191,29 +201,23 @@ export function AllFilesPage() {
     }
   }
 
+  useEffect(() => {
+    loadFolders().catch(() => setMessage('Could not load folders.'))
+  }, [])
+
   const searchParamsKey = searchParams.toString()
 
   useEffect(() => {
-    loadAll().catch((error) => setMessage(error instanceof Error ? error.message : 'Failed to load files'))
+    setListing(true)
+    setFiles([])
+    setMessage('')
+    loadFiles().catch(error => setMessage(error instanceof Error ? error.message : 'Failed to load files'))
     setSelectedFileIds(new Set())
   }, [searchParamsKey])
 
   useEffect(() => {
-    async function loadConnectedAccounts() {
-      try {
-        const data = await apiFetch<{ accounts: ConnectedAccount[] }>('/connected-accounts')
-        setConnectedAccounts(data.accounts || [])
-      } catch (error) {
-        console.error('Failed to load connected accounts:', error)
-      }
-    }
-    loadConnectedAccounts()
-    window.addEventListener('nanodrive:storage-changed', loadConnectedAccounts)
-    return () => window.removeEventListener('nanodrive:storage-changed', loadConnectedAccounts)
-  }, [])
-
-  useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input,textarea,select'))) return
       if (event.key === 'Escape') setContextMenu({ x: 0, y: 0, file: null })
       if (event.key === 'Escape') setFolderContextMenu({ x: 0, y: 0, folder: null })
       if (event.key === 'Escape') setEmptyContextMenu({ x: 0, y: 0, open: false })
@@ -421,11 +425,13 @@ export function AllFilesPage() {
 
   function openFolder(folder: FolderItem) {
     if (!folder.id) return
-    setSearchParams(searchQuery ? { folderId: folder.id, q: searchQuery } : { folderId: folder.id })
+    openFolderById(folder.id)
   }
 
   function openFolderById(folderId: string) {
-    setSearchParams(searchQuery ? { folderId, q: searchQuery } : { folderId })
+    const next = new URLSearchParams(searchParams)
+    next.set('folderId', folderId)
+    setSearchParams(next)
   }
 
   function openEmptyContextMenu(event: MouseEvent<HTMLElement>) {
@@ -434,7 +440,9 @@ export function AllFilesPage() {
   }
 
   function closeFolder() {
-    setSearchParams(searchQuery ? { q: searchQuery } : {})
+    const next = new URLSearchParams(searchParams)
+    next.delete('folderId')
+    setSearchParams(next)
   }
 
   async function viewFile() {
@@ -741,11 +749,9 @@ export function AllFilesPage() {
       </div>
     )
     return () => setHeaderActions(null)
-  }, [syncingDrive])
+  }, [syncingDrive, searchParamsKey])
 
 
-  const recentFolders = folders.slice(0, 4)
-  const moreFolders = folders.slice(4)
   const activeFolder = allFolders.find((folder) => folder.id === activeFolderId)
   const folderBreadcrumbs = (() => {
     if (!activeFolder) return []
@@ -786,24 +792,36 @@ export function AllFilesPage() {
         <Button size="sm" variant="outline" disabled={syncingDrive} onClick={syncGoogleDrive}><RefreshCw className={syncingDrive ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} />{syncingDrive ? 'Syncing...' : 'Sync'}</Button>
       </div>
       {message ? <p className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-700">{message}</p> : null}
-      {!activeFolder && (recentFolders.length > 0 ? <FolderGrid items={recentFolders} mobileTwoColumns sizeScale="md" onFolderMenu={openFolderMenu} onFolderOpen={openFolder} onDropItem={handleDropItem} /> : <p className="mt-4 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No folders yet. Click New Folder to organize uploads.</p>)}
-      {!activeFolder && moreFolders.length > 0 ? <>
-        <h2 className="mt-4 font-extrabold text-slate-700">More Folders</h2>
-        <FolderGrid items={moreFolders} sizeScale="md" onFolderMenu={openFolderMenu} onFolderOpen={openFolder} onDropItem={handleDropItem} />
-      </> : null}
-      {activeFolder && folders.length > 0 ? <>
-        <h2 className="mt-4 font-extrabold text-slate-700">Folders</h2>
-        <FolderGrid items={folders} sizeScale="md" onFolderMenu={openFolderMenu} onFolderOpen={openFolder} onDropItem={handleDropItem} />
-      </> : null}
+      {folders.length > 0 && (
+        <section className="mt-6">
+          <h2 className="mb-3 font-bold">Folders <span className="text-sm text-slate-500">{folders.length}</span></h2>
+          <FolderGrid items={folders} mobileTwoColumns sizeScale="md" onFolderMenu={openFolderMenu} onFolderOpen={openFolder} onDropItem={handleDropItem} />
+        </section>
+      )}
       <div className="mt-4 flex flex-col gap-2 sm:mt-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-3"><Button variant="soft" className="hidden sm:inline-flex" onClick={() => navigate('/recent')}><Archive className="h-4 w-4" />Recents</Button><Button variant="soft" className="hidden sm:inline-flex" onClick={() => navigate('/starred')}><Star className="h-4 w-4" />Starred</Button>{selectedFileIds.size > 0 ? <div className="flex w-full flex-col gap-3 rounded-2xl border border-orange-500/20 bg-orange-500/10 p-3 sm:w-auto sm:flex-row sm:items-center sm:border-0 sm:bg-transparent sm:p-0"><span className="text-sm font-extrabold text-slate-700">{selectedFileIds.size} selected</span><div className="grid grid-cols-5 gap-2 sm:flex sm:gap-3"><Button className="w-full" variant="outline" onClick={downloadBatchAsZip}><Download className="h-4 w-4" />ZIP</Button><Button className="w-full" variant="outline" onClick={() => setMoveOpen(true)}><FolderInput className="h-4 w-4" />Move</Button><Button className="w-full" variant="outline" onClick={() => archiveFiles([...selectedFileIds])}><Archive className="h-4 w-4" />Archive</Button><Button className="w-full" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 className="h-4 w-4" />Delete</Button><Button className="w-full" variant="ghost" onClick={clearSelection}>Clear</Button></div></div> : null}</div>
+        <div className="flex flex-wrap items-center gap-3"><h2 className="font-bold">{searchQuery ? 'Search results' : 'Files'} <span className="text-sm text-slate-500">{!listing && !failed && files.length}</span></h2>{selectedFileIds.size > 0 ? <div className="flex w-full flex-col gap-3 rounded-2xl border border-orange-500/20 bg-orange-500/10 p-3 sm:w-auto sm:flex-row sm:items-center sm:border-0 sm:bg-transparent sm:p-0"><span className="text-sm font-extrabold text-slate-700">{selectedFileIds.size} selected</span><div className="grid grid-cols-5 gap-2 sm:flex sm:gap-3"><Button className="w-full" variant="outline" onClick={downloadBatchAsZip}><Download className="h-4 w-4" />ZIP</Button><Button className="w-full" variant="outline" onClick={() => setMoveOpen(true)}><FolderInput className="h-4 w-4" />Move</Button><Button className="w-full" variant="outline" onClick={() => archiveFiles([...selectedFileIds])}><Archive className="h-4 w-4" />Archive</Button><Button className="w-full" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 className="h-4 w-4" />Delete</Button><Button className="w-full" variant="ghost" onClick={clearSelection}>Clear</Button></div></div> : null}</div>
         <div className="flex gap-3"><Button variant={fileViewMode === 'grid' ? 'soft' : 'outline'} size="icon" aria-label="Show files as grid" aria-pressed={fileViewMode === 'grid'} onClick={() => changeFileViewMode('grid')}><LayoutGrid className="h-5 w-5" /></Button><Button variant={fileViewMode === 'list' ? 'soft' : 'outline'} size="icon" aria-label="Show files as list" aria-pressed={fileViewMode === 'list'} onClick={() => changeFileViewMode('list')}><List className="h-5 w-5" /></Button></div>
       </div>
       {cutFolder ? <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-700"><ClipboardPaste className="mr-2 inline h-4 w-4" />Cut folder: {cutFolder.name}. Press Ctrl+V or right-click empty area to paste here.</p> : null}
-      {files.length === 0 ? (
-        <Card className="mt-3 p-5 bg-white/10 backdrop-blur-sm border border-white/20 dark:bg-transparent dark:border-0 dark:p-0 dark:shadow-none">
-          <p className="text-sm text-slate-500">{searchQuery ? `No files found for "${searchQuery}".` : activeFolder ? 'No files in this folder yet.' : 'No uploaded files yet. Connect Google Drive in Settings, then upload a file.'}</p>
-        </Card>
+      {listing ? <p role="status" className="py-8 text-slate-500">Loading files…</p> : failed ? (
+        <Button className="mt-4" onClick={() => {
+          setListing(true)
+          setMessage('')
+          loadFiles().catch(() => setMessage('Could not load files.'))
+        }}>Retry</Button>
+      ) : files.length === 0 ? (
+        <div className="empty-files mt-3 flex flex-col items-center gap-3 rounded-2xl px-4 py-12 text-center">
+          <div className="rounded-2xl bg-blue-50 p-4 text-blue-700"><Upload className="size-7" /></div>
+          <h3 className="font-bold">{searchParams.size > Number(!!activeFolderId) ? 'No matching files' : 'No files here yet'}</h3>
+          {searchParams.size > Number(!!activeFolderId) ? (
+            <Button variant="outline" onClick={() => setSearchParams(activeFolderId ? { folderId: activeFolderId } : {})}>Clear filters</Button>
+          ) : connectedAccounts.length ? (
+            <>
+              <p className="text-sm text-slate-500">Drop files or folders here to upload them.</p>
+              <Button onClick={() => setUploadOpen(true)}>Choose files</Button>
+            </>
+          ) : <a className="text-blue-700 underline" href="/settings">Connect storage in Settings</a>}
+        </div>
       ) : (
         <Card className="mt-3 p-4 sm:p-5 bg-white/10 backdrop-blur-sm border border-white/20 dark:bg-transparent dark:border-0 dark:p-0 dark:shadow-none">
           {fileViewMode === 'grid' ? (
