@@ -1,6 +1,25 @@
-import * as React from 'react'
+import MuiCard, { type CardProps as MuiCardProps } from '@mui/material/Card'
+import type { SxProps, Theme } from '@mui/material/styles'
 import { cn } from '@/lib/utils'
 
-export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-2xl border border-slate-200 bg-white shadow-sm', className)} {...props} />
+type CardProps = Omit<MuiCardProps, 'variant'>
+
+export function Card({ className, sx, ...props }: CardProps) {
+  const sxItems = (Array.isArray(sx) ? sx : sx ? [sx] : []) as SxProps<Theme>[]
+  return (
+    <MuiCard
+      className={cn(className)}
+      variant="outlined"
+      sx={[
+        {
+          borderRadius: 3,
+          borderColor: 'var(--card-border)',
+          backgroundColor: 'var(--card-bg)',
+          boxShadow: '0 10px 28px rgba(15, 23, 42, .055)',
+        },
+        ...sxItems,
+      ] as SxProps<Theme>}
+      {...props}
+    />
+  )
 }

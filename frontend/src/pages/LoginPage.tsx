@@ -1,10 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { BrandLogo } from '@/components/drive/BrandLogo'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { Link as RouterLink, useNavigate } from 'react-router-dom'
+import { Alert, Button, Divider, Link, Stack, TextField } from '@mui/material'
+import { AuthShell } from '@/components/auth/AuthShell'
 import { GoogleLogo } from '@/components/auth/GoogleLogo'
-import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api'
 import { setAuthSession, type AuthUser } from '@/lib/auth'
 
@@ -46,24 +44,49 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 p-5">
-      <Card className="w-full max-w-md p-6">
-        <div className="flex items-center gap-3">
-          <BrandLogo className="h-11 w-11 shadow-none" />
-          <div><h1 className="text-2xl font-extrabold">Login</h1><p className="text-sm text-slate-500">Access your NanoDrive gateway.</p></div>
-        </div>
-        <form onSubmit={submit} className="mt-6 grid gap-4">
-          <label className="grid gap-2 text-sm font-semibold">Email<Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-          <label className="grid gap-2 text-sm font-semibold">Password<Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-          {error ? <p className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</p> : null}
-          <Button disabled={loading}>{loading ? 'Logging in...' : 'Login'}</Button>
-        </form>
-        <div className="mt-4 grid gap-3">
-          <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-slate-400"><span className="h-px flex-1 bg-slate-200" />or<span className="h-px flex-1 bg-slate-200" /></div>
-          <Button variant="outline" disabled={googleLoading} onClick={continueWithGoogle}><GoogleLogo />{googleLoading ? 'Redirecting...' : 'Continue with Google'}</Button>
-        </div>
-        <p className="mt-5 text-center text-sm text-slate-500">No account? <Link className="font-bold text-blue-600" to="/register">Register</Link></p>
-      </Card>
-    </main>
+    <AuthShell
+      eyebrow="WELCOME BACK"
+      title="Sign in to NanoDrive"
+      description="Pick up where you left off. Your connected storage and files are waiting in one secure workspace."
+      footer={<>New to NanoDrive?{' '}<Link component={RouterLink} to="/register" underline="hover" sx={{ fontWeight: 750 }}>Create an account</Link></>}
+    >
+      <Stack component="form" onSubmit={submit} spacing={2.2}>
+        <TextField
+          label="Email address"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+          fullWidth
+        />
+        <TextField
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+          fullWidth
+        />
+        {error ? <Alert severity="error">{error}</Alert> : null}
+        <Button type="submit" variant="contained" size="large" disabled={loading} fullWidth sx={{ minHeight: 48, mt: .5 }}>
+          {loading ? 'Signing in…' : 'Sign in'}
+        </Button>
+        <Divider sx={{ color: 'text.secondary', fontSize: 12 }}>OR CONTINUE WITH</Divider>
+        <Button
+          type="button"
+          variant="outlined"
+          size="large"
+          disabled={googleLoading}
+          onClick={continueWithGoogle}
+          startIcon={<GoogleLogo />}
+          fullWidth
+          sx={{ minHeight: 48, color: 'text.primary', backgroundColor: 'background.paper' }}
+        >
+          {googleLoading ? 'Connecting to Google…' : 'Continue with Google'}
+        </Button>
+      </Stack>
+    </AuthShell>
   )
 }

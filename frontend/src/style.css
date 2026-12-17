@@ -112,16 +112,16 @@ input {
 /* Force layout transparency to let background gradients shine through */
 main,
 main.bg-white,
-main div.bg-white,
-main section.bg-white,
+main div.bg-white:not(.MuiPaper-root),
+main section.bg-white:not(.MuiPaper-root),
 section.min-w-0 {
   background: transparent !important;
   background-color: transparent !important;
 }
 
 /* Override solid bg-white on containers to keep glass effect */
-div.bg-white:not(button),
-section.bg-white:not(button) {
+div.bg-white:not(button):not(.MuiPaper-root),
+section.bg-white:not(button):not(.MuiPaper-root) {
   background-color: transparent !important;
 }
 
@@ -235,7 +235,7 @@ div.border.border-slate-200,
 }
 
 /* Inputs and Select Boxes */
-input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+input:not([type="checkbox"]):not([type="radio"]):not(.MuiInputBase-input), select, textarea {
   background: var(--input-bg) !important;
   border: 1px solid var(--input-border) !important;
   color: var(--text-primary) !important;
@@ -243,7 +243,7 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea {
   transition: all 0.3s ease !important;
 }
 
-input:not([type="checkbox"]):not([type="radio"]):focus, select:focus, textarea:focus {
+input:not([type="checkbox"]):not([type="radio"]):not(.MuiInputBase-input):focus, select:focus, textarea:focus {
   background: var(--input-focus-bg) !important;
   border-color: var(--active-nav-border) !important;
   box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15) !important;

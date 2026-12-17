@@ -357,6 +357,7 @@ export function DriveLayout() {
       root.classList.remove('dark')
     }
     localStorage.setItem('nanodrive:theme', theme)
+    window.dispatchEvent(new Event('nanodrive:theme-changed'))
   }, [theme])
 
   function toggleTheme() {

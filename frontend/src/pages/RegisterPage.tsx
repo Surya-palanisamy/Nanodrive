@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { BrandLogo } from '@/components/drive/BrandLogo'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { Link as RouterLink, useNavigate } from 'react-router-dom'
+import { Alert, Button, Divider, Link, Stack, TextField } from '@mui/material'
+import { AuthShell } from '@/components/auth/AuthShell'
 import { GoogleLogo } from '@/components/auth/GoogleLogo'
-import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api'
 import { setAuthSession, type AuthUser } from '@/lib/auth'
 
@@ -31,13 +29,13 @@ export function RegisterPage() {
   const [googleLoading, setGoogleLoading] = useState(false)
   const [registrationOpen, setRegistrationOpen] = useState(true)
   const recaptchaRef = useRef<HTMLDivElement | null>(null)
+  const recaptchaWidgetId = useRef<number | null>(null)
 
   useEffect(() => {
     apiFetch<{ open: boolean }>('/auth/registration', { skipAuth: true })
       .then((data) => setRegistrationOpen(data.open))
       .catch(() => undefined)
   }, [])
-  const recaptchaWidgetId = useRef<number | null>(null)
 
   useEffect(() => {
     if (!recaptchaSiteKey) return
@@ -103,27 +101,27 @@ export function RegisterPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 p-5">
-      <Card className="w-full max-w-md p-6">
-        <div className="flex items-center gap-3">
-          <BrandLogo className="h-11 w-11 shadow-none" />
-          <div><h1 className="text-2xl font-extrabold">Register</h1><p className="text-sm text-slate-500">Create your storage gateway account.</p></div>
-        </div>
-        <form onSubmit={submit} className="mt-6 grid gap-4">
-          <label className="grid gap-2 text-sm font-semibold">Name<Input value={name} onChange={(e) => setName(e.target.value)} required /></label>
-          <label className="grid gap-2 text-sm font-semibold">Email<Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-          <label className="grid gap-2 text-sm font-semibold">Password<Input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-          {recaptchaSiteKey ? <div className="min-h-[78px] overflow-hidden rounded-xl bg-slate-50 p-2"><div ref={recaptchaRef} /></div> : null}
-          {!registrationOpen ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-700">Registration is disabled on this server. Ask the administrator to create your account.</p> : null}
-          {error ? <p className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</p> : null}
-          <Button disabled={loading || !registrationOpen}>{loading ? 'Creating...' : 'Create Account'}</Button>
-        </form>
-        <div className="mt-4 grid gap-3">
-          <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-slate-400"><span className="h-px flex-1 bg-slate-200" />or<span className="h-px flex-1 bg-slate-200" /></div>
-          <Button variant="outline" disabled={googleLoading || !registrationOpen} onClick={continueWithGoogle}><GoogleLogo />{googleLoading ? 'Redirecting...' : 'Continue with Google and connect Drive'}</Button>
-        </div>
-        <p className="mt-5 text-center text-sm text-slate-500">Already registered? <Link className="font-bold text-blue-600" to="/login">Login</Link></p>
-      </Card>
-    </main>
+    <AuthShell
+      eyebrow="GET STARTED"
+      title="Create your account"
+      description="Bring your cloud accounts together and get a clear view of your storage from day one."
+      footer={<>Already have an account?{' '}<Link component={RouterLink} to="/login" underline="hover" sx={{ fontWeight: 750 }}>Sign in</Link></>}
+    >
+      <Stack component="form" onSubmit={submit} spacing={2}>
+        <TextField label="Your name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required fullWidth />
+        <TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required fullWidth />
+        <TextField label="Password" type="password" autoComplete="new-password" helperText="Use at least 8 characters." slotProps={{ htmlInput: { minLength: 8 } }} value={password} onChange={(event) => setPassword(event.target.value)} required fullWidth />
+        {recaptchaSiteKey ? <div className="min-h-[78px] overflow-hidden rounded-xl bg-slate-50 p-2"><div ref={recaptchaRef} /></div> : null}
+        {!registrationOpen ? <Alert severity="warning">Registration is disabled on this server. Ask the administrator to create your account.</Alert> : null}
+        {error ? <Alert severity="error">{error}</Alert> : null}
+        <Button type="submit" variant="contained" size="large" disabled={loading || !registrationOpen} fullWidth sx={{ minHeight: 48 }}>
+          {loading ? 'Creating account…' : 'Create account'}
+        </Button>
+        <Divider sx={{ color: 'text.secondary', fontSize: 12 }}>OR</Divider>
+        <Button type="button" variant="outlined" size="large" disabled={googleLoading || !registrationOpen} onClick={continueWithGoogle} startIcon={<GoogleLogo />} fullWidth sx={{ minHeight: 48, color: 'text.primary' }}>
+          {googleLoading ? 'Connecting to Google…' : 'Continue with Google'}
+        </Button>
+      </Stack>
+    </AuthShell>
   )
 }
