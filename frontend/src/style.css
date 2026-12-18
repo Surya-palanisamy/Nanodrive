@@ -187,3 +187,61 @@ select option { background:var(--card-bg); color:var(--text-primary); }
 .dark .drive-nav nav a.active { color: #f8fafc; }
 .drive-nav nav a.active svg { color: #4b36c9; }
 .drive-nav nav a { font-size: 14px; }
+
+/* Workspace theme */
+:root.dark {
+  --bg-gradient: #151714;
+  --text-primary: #f0f0e9;
+  --text-secondary: #bcbfb4;
+  --text-bold: #f7f5eb;
+  --card-bg: #242622;
+  --card-border: #393c35;
+  --sidebar-bg: #1b1c1a;
+  --sidebar-border: #373a34;
+  --input-bg: #252823;
+  --input-border: #494d42;
+  --active-nav-bg: #515f43;
+  --active-nav-text: #f8f7ef;
+  --active-nav-border: #b6ce98;
+  --popover-bg: #242622;
+  --popover-border: #454b40;
+}
+.dark .drive-workspace {
+  background: linear-gradient(to bottom, rgba(20,22,19,.36), #151714 340px), url('/forest-hero.webp') center top / 100% auto no-repeat, #151714;
+}
+.dark .drive-nav { background: #1b1c1a; }
+.dark .drive-nav nav a.active { background: #515f43; color: #fff; }
+.dark .drive-nav nav a.active svg { color: #eaf0df; }
+.dark .drive-nav nav a { color: #e3e3dc; }
+.dark .drive-nav nav a:hover { background: #383e32; }
+.dark .profile-control { border-color: #383d34; }
+.dark .storage-card { background: #272925; }
+.dark .folder-tile { background: rgba(42,44,39,.94); border-color: #41443d; }
+.dark .folder-tile:hover { border-color: #a7c58a; }
+.dark .folder-tile svg { color: #b9cf9c !important; }
+.dark .workspace-table { background: #21231f; border-color: #393d35; }
+.dark .workspace-table thead { background: #282a25; }
+.dark .workspace-table tr { border-color: #393c35; }
+.dark .view-picker { background: #2a2d28; border-color: #43483e; }
+.dark .view-picker button[aria-pressed=true] { background: #b5ce98; color: #182016; }
+.dark .drive-workspace button.bg-blue-600 { background: #b8cf9e; color: #172016; }
+.dark .drive-workspace button.bg-blue-600:hover { background: #cce0b4; }
+.dark .upload-panel { border-color: #9cb886; box-shadow: 0 12px 40px #0009, 0 0 20px #b5cf9833; }
+.workspace-welcome { margin: 1.1rem 0 1rem; }
+.workspace-welcome p { color: #a9c890; font-size: .75rem; font-weight: 700; letter-spacing: .1em; }
+.workspace-welcome h1 { font-family: Georgia, serif; font-size: clamp(2rem, 3.5vw, 3.1rem); font-weight: 500; letter-spacing: -.04em; line-height: 1.15; margin: .3rem 0; }
+.workspace-welcome span { color: var(--text-secondary); font-size: .9rem; }
+.workspace-files-title { font-family: Georgia, serif; font-size: 1.6rem; font-weight: 500; }
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-welcome { animation: workspace-arrive .55s ease-out both; }
+  .folder-tile { transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease; }
+  .folder-tile:hover { transform: translateY(-3px); box-shadow: 0 12px 28px #0003; }
+  .upload-panel { animation: upload-arrive .3s ease-out both; }
+  .upload-panel [style*='width'] { transition: width .4s ease; }
+  @keyframes workspace-arrive { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes upload-arrive { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+}
+@media (max-width: 640px) {
+  .dark .drive-workspace { background-size: auto 300px; }
+  .workspace-welcome h1 { font-size: 2rem; }
+}

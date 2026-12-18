@@ -70,7 +70,7 @@ export function FileTable({ files, mode = 'default', selectedFileIds, allSelecte
   const partial = !allSelected && files.some(file => file.id && selectedFileIds?.has(file.id))
 
   return (
-    <div className="mt-3 overflow-hidden rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)]">
+    <div className="workspace-table mt-3 overflow-hidden rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)]">
       <table aria-label="Files" className="w-full table-fixed border-collapse text-left text-sm">
         <thead className="hidden bg-slate-50 text-xs sm:table-header-group">
           <tr className="[&>th]:py-3 [&>th]:font-semibold [&>th]:text-slate-500">

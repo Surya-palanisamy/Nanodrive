@@ -12,6 +12,7 @@ import { FolderContextMenu } from '@/components/drive/FolderContextMenu'
 import { FolderGrid } from '@/components/drive/FolderGrid'
 import { FolderVisual, defaultFolderColor, defaultFolderIconUrl, folderColorOptions, folderIconOptions, normalizeFolderColor } from '@/components/drive/FolderVisual'
 import { PageHeader } from '@/components/drive/PageHeader'
+import { getStoredUser } from '@/lib/auth'
 import { Input } from '@/components/ui/input'
 import { API_URL, apiFetch, fetchWithAuth, formatBytes, formatDate } from '@/lib/api'
 import { createPlyr, ensurePlyr } from '@/lib/plyr'
@@ -791,7 +792,8 @@ export function AllFilesPage() {
           Drop files or folders here to upload with subfolder structure
         </div>
       ) : null}
-      <PageHeader title={activeFolder ? <span className="block min-w-0 truncate"><button className="text-blue-600 hover:underline" onClick={closeFolder}>All Files</button>{folderBreadcrumbs.map((folder, index) => <span key={folder.id}><span className="text-slate-400"> / </span>{index === folderBreadcrumbs.length - 1 ? <span>{folder.name}</span> : <button className="text-blue-600 hover:underline" onClick={() => folder.id && openFolderById(folder.id)}>{folder.name}</button>}</span>)}</span> : 'All Files'} />
+      {!activeFolder && <div className="workspace-welcome"><p>MY DRIVE</p><h1>Welcome back{getStoredUser()?.name ? `, ${getStoredUser()?.name.split(' ')[0]}` : ''}</h1><span>Your files, on your own server.</span></div>}
+      {activeFolder && <PageHeader title={activeFolder ? <span className="block min-w-0 truncate"><button className="text-blue-600 hover:underline" onClick={closeFolder}>All Files</button>{folderBreadcrumbs.map((folder, index) => <span key={folder.id}><span className="text-slate-400"> / </span>{index === folderBreadcrumbs.length - 1 ? <span>{folder.name}</span> : <button className="text-blue-600 hover:underline" onClick={() => folder.id && openFolderById(folder.id)}>{folder.name}</button>}</span>)}</span> : 'All Files'} />}
       {/* Action buttons row — visible on mobile/tablet, hidden on desktop (desktop uses header slot) */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" onClick={() => setUploadOpen(true)}><Upload className="h-3.5 w-3.5" />Upload</Button>
@@ -801,12 +803,12 @@ export function AllFilesPage() {
       {message ? <p className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-700">{message}</p> : null}
       {folders.length > 0 && (
         <section className="mt-6">
-          <h2 className="mb-3 font-bold">Folders <span className="text-sm text-slate-500">{folders.length}</span></h2>
+          <h2 className="mb-3 text-lg font-semibold">{activeFolder ? 'Folders' : 'Quick access'} <span className="text-sm text-slate-500">{folders.length}</span></h2>
           <FolderGrid items={folders} mobileTwoColumns sizeScale="md" onFolderMenu={openFolderMenu} onFolderOpen={openFolder} onDropItem={handleDropItem} />
         </section>
       )}
       <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3"><h2 className="font-bold">{searchQuery ? 'Search results' : 'Files'} <span className="text-sm text-slate-500">{!listing && !failed && files.length}</span></h2>{selectedFileIds.size > 0 ? <div className="flex w-full flex-col gap-3 rounded-2xl border border-indigo-500/20 bg-indigo-500/10 p-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:border-0 sm:bg-transparent sm:p-0"><span className="text-sm font-extrabold text-slate-700">{selectedFileIds.size} selected</span><div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"><Button className="w-full sm:w-auto" variant="outline" onClick={downloadBatchAsZip}><Download className="h-4 w-4" />ZIP</Button><Button className="w-full sm:w-auto" variant="outline" onClick={() => { setSelectedFolderId(''); setMoveOpen(true) }}><FolderInput className="h-4 w-4" />Move</Button><Button className="w-full sm:w-auto" variant="outline" onClick={() => archiveFiles([...selectedFileIds])}><Archive className="h-4 w-4" />Archive</Button><Button className="w-full sm:w-auto" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 className="h-4 w-4" />Delete</Button><Button className="w-full sm:w-auto" variant="ghost" onClick={clearSelection}>Clear</Button></div></div> : null}</div>
+        <div className="flex flex-wrap items-center gap-3"><h2 className="workspace-files-title font-bold">{searchQuery ? 'Search results' : 'All Files'} <span className="text-sm text-slate-500">{!listing && !failed && files.length}</span></h2>{selectedFileIds.size > 0 ? <div className="flex w-full flex-col gap-3 rounded-2xl border border-indigo-500/20 bg-indigo-500/10 p-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:border-0 sm:bg-transparent sm:p-0"><span className="text-sm font-extrabold text-slate-700">{selectedFileIds.size} selected</span><div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"><Button className="w-full sm:w-auto" variant="outline" onClick={downloadBatchAsZip}><Download className="h-4 w-4" />ZIP</Button><Button className="w-full sm:w-auto" variant="outline" onClick={() => { setSelectedFolderId(''); setMoveOpen(true) }}><FolderInput className="h-4 w-4" />Move</Button><Button className="w-full sm:w-auto" variant="outline" onClick={() => archiveFiles([...selectedFileIds])}><Archive className="h-4 w-4" />Archive</Button><Button className="w-full sm:w-auto" variant="danger" onClick={() => setDeleteOpen(true)}><Trash2 className="h-4 w-4" />Delete</Button><Button className="w-full sm:w-auto" variant="ghost" onClick={clearSelection}>Clear</Button></div></div> : null}</div>
         <div className="flex items-center gap-3">
           {files.length > 0 && (
             <button className={fileViewMode === 'list' ? 'text-xs font-semibold text-blue-700 sm:hidden' : 'text-xs font-semibold text-blue-700'} onClick={toggleAllVisibleFiles}>

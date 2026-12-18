@@ -162,16 +162,16 @@ function Sidebar({ onNavigate, user, storage, onLogout }: { onNavigate?: () => v
         <div><span className="text-2xl font-extrabold tracking-tight">NanoDrive</span><p className="text-xs text-slate-500">Self-hosted cloud</p></div>
       </div>
 
-      <div ref={profileMenuRef} className="relative order-3 mt-4 flex items-center gap-2.5 border-t border-slate-200/60 py-3">
+      <div ref={profileMenuRef} className="profile-control relative my-6 flex items-center gap-3 py-2">
         {!profileImageUrl || avatarError ? (
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white shadow-sm border border-blue-400/20">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white shadow-sm border border-blue-400/20">
             {(user?.name ?? user?.email ?? 'U').trim().charAt(0).toUpperCase()}
           </div>
         ) : (
           <img
             src={profileImageUrl}
             alt="User avatar"
-            className="h-8 w-8 rounded-full border border-slate-200 object-cover"
+            className="h-12 w-12 rounded-full border border-slate-200 object-cover"
             onError={() => setAvatarError(true)}
           />
         )}
@@ -254,13 +254,13 @@ function Sidebar({ onNavigate, user, storage, onLogout }: { onNavigate?: () => v
         ))}
       </nav>
 
-      <div className="mt-auto px-2 pb-2 pt-5 text-xs">
+      <div className="storage-card mt-auto rounded-2xl border border-[var(--card-border)] p-4 text-xs">
         <div className="flex items-center justify-between gap-2 font-semibold">
           <NavLink to="/quota" onClick={onNavigate}>Storage usage</NavLink>
           <span>{formatBytes(storage?.usedBytes)} / {formatBytes(storage?.totalBytes)}</span>
         </div>
         <div className="my-2 h-2 overflow-hidden rounded-full bg-indigo-100 dark:bg-slate-700">
-          <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${progress}%` }} />
+          <div className="h-full rounded-full bg-lime-300 transition-all" style={{ width: `${progress}%` }} />
         </div>
         <p className="text-slate-500">{total > 0 ? `${Math.round(progress)}% used` : 'Connect storage to get started'}</p>
       </div>
@@ -522,7 +522,7 @@ export function DriveLayout() {
           </div>
           <Sidebar user={user} storage={storage} onLogout={logout} onNavigate={() => setSidebarOpen(false)} />
         </div>
-        <section className="min-w-0 flex-1 p-4 sm:p-6 lg:h-screen lg:overflow-y-auto lg:p-8">
+        <section className="drive-workspace min-w-0 flex-1 p-4 sm:p-6 lg:h-screen lg:overflow-y-auto lg:p-8">
           <header className="drive-header flex w-full min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center justify-between gap-3 lg:hidden">
               <div className="flex min-w-0 items-center gap-3">
@@ -633,7 +633,7 @@ export function DriveLayout() {
       </div>
 
       {uploadProgress.open ? (
-        <div className="popover-surface fixed inset-x-3 bottom-3 z-[70] max-h-[70dvh] overflow-hidden rounded-2xl shadow-2xl shadow-slate-900/30 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-[min(420px,calc(100vw-2.5rem))]">
+        <div className="upload-panel popover-surface fixed inset-x-3 bottom-3 z-[70] max-h-[70dvh] overflow-hidden rounded-2xl shadow-2xl shadow-slate-900/30 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-[min(420px,calc(100vw-2.5rem))]">
           <div className="flex items-center justify-between border-b border-slate-200/70 px-4 py-3">
             <div className="flex items-center gap-2 font-extrabold text-sm text-slate-950">
               {uploadProgress.status === 'done' ? <CheckCircle className="h-5 w-5 text-emerald-500" /> : uploadProgress.status === 'partial' || uploadProgress.status === 'error' ? <X className="h-5 w-5 text-red-500" /> : <Upload className="h-5 w-5 text-blue-600" />}
