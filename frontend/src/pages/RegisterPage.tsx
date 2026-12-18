@@ -1,127 +1,112 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link as RouterLink, useNavigate } from 'react-router-dom'
-import { Alert, Button, Divider, Link, Stack, TextField } from '@mui/material'
-import { AuthShell } from '@/components/auth/AuthShell'
-import { GoogleLogo } from '@/components/auth/GoogleLogo'
+import { useEffect, useRef, useState } from 'react'
+import { AuthForm } from '@/components/auth/AuthForm'
 import { apiFetch } from '@/lib/api'
-import { setAuthSession, type AuthUser } from '@/lib/auth'
 
-type AuthResponse = { accessToken: string; refreshToken: string; user: AuthUser }
 const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY?.trim()
 
 declare global {
   interface Window {
     grecaptcha?: {
-      render: (element: HTMLElement, options: { sitekey: string; callback: (token: string) => void; 'expired-callback': () => void }) => number
+      ready: (callback: () => void) => void
+      render: (element: HTMLElement, options: {
+        sitekey: string
+        size: 'compact' | 'normal'
+        callback: (token: string) => void
+        'expired-callback': () => void
+        'error-callback': () => void
+      }) => number
       reset: (widgetId?: number) => void
     }
   }
 }
 
 export function RegisterPage() {
-  const navigate = useNavigate()
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null)
   const [captchaToken, setCaptchaToken] = useState('')
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [googleLoading, setGoogleLoading] = useState(false)
-  const [registrationOpen, setRegistrationOpen] = useState(true)
+  const [captchaFailed, setCaptchaFailed] = useState(false)
   const recaptchaRef = useRef<HTMLDivElement | null>(null)
   const recaptchaWidgetId = useRef<number | null>(null)
 
   useEffect(() => {
-    apiFetch<{ open: boolean }>('/auth/registration', { skipAuth: true })
+    const controller = new AbortController()
+    apiFetch<{ open: boolean }>('/auth/registration', { skipAuth: true, signal: controller.signal })
       .then((data) => setRegistrationOpen(data.open))
-      .catch(() => undefined)
+      .catch(() => {
+        // The registration endpoint still enforces the server policy on submit.
+        if (!controller.signal.aborted) setRegistrationOpen(true)
+      })
+    return () => controller.abort()
   }, [])
 
   useEffect(() => {
-    if (!recaptchaSiteKey) return
-    const scriptId = 'google-recaptcha-script'
-    const renderCaptcha = () => {
-      if (!recaptchaRef.current || !window.grecaptcha || recaptchaWidgetId.current !== null) return
-      recaptchaWidgetId.current = window.grecaptcha.render(recaptchaRef.current, {
-        sitekey: recaptchaSiteKey,
-        callback: setCaptchaToken,
-        'expired-callback': () => setCaptchaToken(''),
+    if (!recaptchaSiteKey || !registrationOpen) return
+    let active = true
+    function failed() {
+      if (!active) return
+      setCaptchaToken('')
+      setCaptchaFailed(true)
+    }
+    function renderCaptcha() {
+      // The loader script can finish before the localized widget is ready.
+      const captcha = window.grecaptcha
+      if (!captcha) return failed()
+      captcha.ready(() => {
+        const container = recaptchaRef.current
+        if (!active || !container || recaptchaWidgetId.current !== null) return
+        try {
+          recaptchaWidgetId.current = captcha.render(container, {
+            sitekey: recaptchaSiteKey,
+            size: container.clientWidth < 304 ? 'compact' : 'normal',
+            callback: setCaptchaToken,
+            'expired-callback': () => setCaptchaToken(''),
+            'error-callback': failed,
+          })
+        } catch {
+          failed()
+        }
       })
     }
 
-    const existingScript = document.getElementById(scriptId) as HTMLScriptElement | null
-    if (!existingScript) {
-      const script = document.createElement('script')
-      script.id = scriptId
-      script.src = 'https://www.google.com/recaptcha/api.js?render=explicit'
-      script.async = true
-      script.defer = true
-      script.addEventListener('load', renderCaptcha)
-      document.body.appendChild(script)
-    } else if (window.grecaptcha) {
+    const existing = document.querySelector<HTMLScriptElement>('#google-recaptcha-script')
+    const script = existing ?? document.createElement('script')
+    function onScriptError() {
+      script.remove()
+      failed()
+    }
+    if (window.grecaptcha) {
       renderCaptcha()
     } else {
-      existingScript.addEventListener('load', renderCaptcha)
-      return () => existingScript.removeEventListener('load', renderCaptcha)
+      script.addEventListener('load', renderCaptcha)
+      script.addEventListener('error', onScriptError)
+      if (!existing) {
+        script.id = 'google-recaptcha-script'
+        script.src = 'https://www.google.com/recaptcha/api.js?render=explicit'
+        script.async = true
+        document.body.appendChild(script)
+      }
     }
-  }, [])
+    return () => {
+      active = false
+      script.removeEventListener('load', renderCaptcha)
+      script.removeEventListener('error', onScriptError)
+    }
+  }, [registrationOpen])
 
-  async function continueWithGoogle() {
-    setGoogleLoading(true)
-    setError('')
-    try {
-      const data = await apiFetch<{ url: string }>('/auth/google/url', { skipAuth: true })
-      window.location.href = data.url
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google register failed')
-      setGoogleLoading(false)
-    }
+  function reset() {
+    if (recaptchaWidgetId.current !== null) window.grecaptcha?.reset(recaptchaWidgetId.current)
+    setCaptchaToken('')
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    setLoading(true)
-    setError('')
-    if (recaptchaSiteKey && !captchaToken) {
-      setError('Please complete the captcha.')
-      setLoading(false)
-      return
-    }
-    try {
-      const data = await apiFetch<AuthResponse>('/auth/register', { method: 'POST', skipAuth: true, body: JSON.stringify({ name, email, password, captchaToken }) })
-      setAuthSession(data.accessToken, data.refreshToken, data.user)
-      navigate('/all-files')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Register failed')
-      if (recaptchaWidgetId.current !== null) window.grecaptcha?.reset(recaptchaWidgetId.current)
-      setCaptchaToken('')
-    } finally {
-      setLoading(false)
-    }
-  }
+  const widget = captchaFailed ? (
+    <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-700">
+      The security check could not load. <button type="button" className="underline" onClick={() => window.location.reload()}>Reload page</button>
+    </p>
+  ) : <div ref={recaptchaRef} className="min-h-[78px]" />
 
   return (
-    <AuthShell
-      eyebrow="GET STARTED"
-      title="Create your account"
-      description="Bring your cloud accounts together and get a clear view of your storage from day one."
-      footer={<>Already have an account?{' '}<Link component={RouterLink} to="/login" underline="hover" sx={{ fontWeight: 750 }}>Sign in</Link></>}
-    >
-      <Stack component="form" onSubmit={submit} spacing={2}>
-        <TextField label="Your name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required fullWidth />
-        <TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required fullWidth />
-        <TextField label="Password" type="password" autoComplete="new-password" helperText="Use at least 8 characters." slotProps={{ htmlInput: { minLength: 8 } }} value={password} onChange={(event) => setPassword(event.target.value)} required fullWidth />
-        {recaptchaSiteKey ? <div className="min-h-[78px] overflow-hidden rounded-xl bg-slate-50 p-2"><div ref={recaptchaRef} /></div> : null}
-        {!registrationOpen ? <Alert severity="warning">Registration is disabled on this server. Ask the administrator to create your account.</Alert> : null}
-        {error ? <Alert severity="error">{error}</Alert> : null}
-        <Button type="submit" variant="contained" size="large" disabled={loading || !registrationOpen} fullWidth sx={{ minHeight: 48 }}>
-          {loading ? 'Creating account…' : 'Create account'}
-        </Button>
-        <Divider sx={{ color: 'text.secondary', fontSize: 12 }}>OR</Divider>
-        <Button type="button" variant="outlined" size="large" disabled={googleLoading || !registrationOpen} onClick={continueWithGoogle} startIcon={<GoogleLogo />} fullWidth sx={{ minHeight: 48, color: 'text.primary' }}>
-          {googleLoading ? 'Connecting to Google…' : 'Continue with Google'}
-        </Button>
-      </Stack>
-    </AuthShell>
+    <AuthForm registration={{
+      open: registrationOpen,
+      captcha: recaptchaSiteKey ? { widget, token: captchaToken, reset } : undefined,
+    }} />
   )
 }

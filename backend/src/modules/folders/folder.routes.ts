@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client'
+import { HttpError } from '../../utils/http-error.js'
 import { Router } from 'express'
 import { google } from 'googleapis'
 import { z } from 'zod'
@@ -194,7 +196,7 @@ folderRouter.post('/', async (req: AuthRequest, res, next) => {
         name: body.name,
         color: body.color ?? defaultFolderColor,
         iconUrl: body.iconUrl ?? defaultFolderIconUrl,
-        parentId: body.parentId ?? null,
+        parentId: parentFolder?.id ?? null,
         providerFolderId,
         connectedAccountId: connectedAccount?.id ?? null
       },
@@ -207,6 +209,28 @@ folderRouter.post('/', async (req: AuthRequest, res, next) => {
   }
 })
 
+// Hold the tree stable until the move or deletion commits. Otherwise two simultaneous
+// moves could each pass the cycle check and leave both folders unreachable.
+async function lockSubtree(tx: Prisma.TransactionClient, userId: string, rootId: string) {
+  const folders = await tx.$queryRaw<Array<{ id: string; parentId: string | null }>>`
+    SELECT id, parent_id AS parentId FROM folders
+    WHERE user_id = ${userId} AND deleted_at IS NULL FOR UPDATE
+  `
+  const children = new Map<string, string[]>()
+  for (const folder of folders) {
+    if (!folder.parentId) continue
+    const parent = folder.parentId.toLowerCase()
+    const ids = children.get(parent) ?? []
+    ids.push(folder.id)
+    children.set(parent, ids)
+  }
+  const subtree = new Set([rootId])
+  for (const id of subtree) {
+    for (const childId of children.get(id.toLowerCase()) ?? []) subtree.add(childId)
+  }
+  return subtree
+}
+
 folderRouter.patch('/:id', async (req: AuthRequest, res, next) => {
   try {
     const body = createSchema.partial().parse(req.body)
@@ -218,22 +242,23 @@ folderRouter.patch('/:id', async (req: AuthRequest, res, next) => {
       include: { connectedAccount: true }
     })
 
-    if (body.parentId) {
-      await prisma.folder.findFirstOrThrow({ where: { id: body.parentId, userId: req.user!.id, deletedAt: null } })
-      const folders = await prisma.folder.findMany({ where: { userId: req.user!.id, deletedAt: null }, select: { id: true, parentId: true } })
-      const descendantIds = new Set<string>([folderId])
-      let changed = true
-      while (changed) {
-        changed = false
-        for (const folder of folders) {
-          if (folder.parentId && descendantIds.has(folder.parentId) && !descendantIds.has(folder.id)) {
-            descendantIds.add(folder.id)
-            changed = true
-          }
-        }
+    const userId = req.user!.id
+    const updated = await prisma.$transaction(async (tx) => {
+      if (body.parentId) {
+        const subtree = await lockSubtree(tx, userId, folderRecord.id)
+        // MySQL compares UUIDs case-insensitively, while JS sets and the UI do not.
+        const parent = await tx.folder.findFirstOrThrow({
+          where: { id: body.parentId, userId, deletedAt: null }, select: { id: true },
+        })
+        if (subtree.has(parent.id)) throw new HttpError(400, 'FOLDER_INVALID_PARENT', 'Folder cannot be moved into itself or a child folder.')
+        body.parentId = parent.id
       }
-      if (descendantIds.has(body.parentId)) return res.status(400).json({ code: 'FOLDER_INVALID_PARENT', message: 'Folder cannot be moved into itself or a child folder.' })
-    }
+      return tx.folder.update({
+        where: { id: folderRecord.id, userId, deletedAt: null },
+        data: body,
+        select: { id: true, name: true, color: true, iconUrl: true, parentId: true, providerFolderId: true, createdAt: true, updatedAt: true },
+      })
+    })
 
     // Update name on Google Drive if changed
     if (body.name && folderRecord.providerFolderId && folderRecord.connectedAccount?.status === 'connected') {
@@ -277,15 +302,6 @@ folderRouter.patch('/:id', async (req: AuthRequest, res, next) => {
       }
     }
 
-    const folder = await prisma.folder.updateMany({
-      where: { id: folderId, userId: req.user!.id, deletedAt: null },
-      data: { ...(body.name ? { name: body.name } : {}), ...(body.color ? { color: body.color } : {}), ...(body.iconUrl !== undefined ? { iconUrl: body.iconUrl } : {}), ...(body.parentId !== undefined ? { parentId: body.parentId } : {}) },
-    })
-    if (folder.count === 0) return res.status(404).json({ code: 'FOLDER_NOT_FOUND', message: 'Folder not found.' })
-    const updated = await prisma.folder.findFirstOrThrow({
-      where: { id: folderId, userId: req.user!.id },
-      select: { id: true, name: true, color: true, iconUrl: true, parentId: true, providerFolderId: true, createdAt: true, updatedAt: true },
-    })
     await createAuditLog(req.user!.id, 'UPDATE_FOLDER', 'folder', updated.id, { name: updated.name, updates: body })
     return res.json({ folder: serializeFolder(updated) })
   } catch (error) {
@@ -297,26 +313,14 @@ folderRouter.delete('/:id', async (req: AuthRequest, res, next) => {
   try {
     const rootId = String(req.params.id)
     const root = await prisma.folder.findFirstOrThrow({ where: { id: rootId, userId: req.user!.id, deletedAt: null } })
-    const folders = await prisma.folder.findMany({ where: { userId: req.user!.id, deletedAt: null }, select: { id: true, parentId: true } })
-    const folderIds = new Set<string>([root.id])
-    let changed = true
-    while (changed) {
-      changed = false
-      for (const folder of folders) {
-        if (folder.parentId && folderIds.has(folder.parentId) && !folderIds.has(folder.id)) {
-          folderIds.add(folder.id)
-          changed = true
-        }
-      }
-    }
-
-    // Same as trashing a single file: only the database changes here. Provider copies stay
-    // until the user deletes them permanently from Trash, so this can always be undone.
-    const deletedAt = new Date()
-    await prisma.$transaction([
-      prisma.file.updateMany({ where: { userId: req.user!.id, status: 'active', folderId: { in: [...folderIds] } }, data: { status: 'deleted', deletedAt } }),
-      prisma.folder.updateMany({ where: { id: { in: [...folderIds] }, userId: req.user!.id }, data: { deletedAt } }),
-    ])
+    const userId = req.user!.id
+    // Keep provider copies so that files can be restored from the recycle bin.
+    await prisma.$transaction(async (tx) => {
+      const folderIds = [...await lockSubtree(tx, userId, root.id)]
+      const deletedAt = new Date()
+      await tx.file.updateMany({ where: { userId, status: 'active', folderId: { in: folderIds } }, data: { status: 'deleted', deletedAt } })
+      await tx.folder.updateMany({ where: { id: { in: folderIds }, userId, deletedAt: null }, data: { deletedAt } })
+    })
 
     await createAuditLog(req.user!.id, 'DELETE_FOLDER', 'folder', root.id, { name: root.name })
     return res.json({ status: 'ok' })

@@ -1,13 +1,19 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { API_URL, apiFetch, fetchWithAuth, refreshAccessToken } from '@/lib/api'
-import { clearAuthSession, getAccessToken } from '@/lib/auth'
+import { getRefreshToken, getAccessToken } from '@/lib/auth'
 import { collectFolderPaths, type UploadCandidate } from '@/lib/folder-upload'
 
 export type UploadProgressStatus = 'uploading' | 'done' | 'error' | 'partial'
-export type UploadProgressFile = { name: string; size: number; percent: number; status: UploadProgressStatus }
+export type UploadProgressFile = { name: string; size: number; percent: number; status: UploadProgressStatus; error?: string; retryable?: boolean }
 export type UploadProgressState = { open: boolean; fileName: string; percent: number; status: UploadProgressStatus; files: UploadProgressFile[] }
 
 type ResumableSession = { sessionId: string; file: File; folderId?: string | null; targetAccountId?: string | null }
+type UploadTask = {
+  progress: UploadProgressFile
+  controller: AbortController
+  batch: AbortController
+  session?: ResumableSession
+}
 type BackendFolderSummary = { id: string; name: string; parentId?: string | null }
 
 type UploadContextType = {
@@ -20,8 +26,19 @@ type UploadContextType = {
 
 const UploadContext = createContext<UploadContextType | undefined>(undefined)
 
-function isAbortError(error: unknown) {
-  return (error instanceof DOMException || error instanceof Error) && error.name === 'AbortError'
+function summarize(files: UploadProgressFile[]): UploadProgressState {
+  const uploading = files.some(file => file.status === 'uploading')
+  const failed = files.filter(file => file.status === 'error').length
+  const bytes = files.reduce((sum, file) => sum + file.size, 0)
+  const transferred = files.reduce((sum, file) => sum + file.size * file.percent, 0)
+  const status = uploading ? 'uploading' : !failed ? 'done' : failed === files.length ? 'error' : 'partial'
+  return {
+    open: files.length > 0,
+    files,
+    fileName: files.length === 1 ? files[0].name : `${files.length} files`,
+    status,
+    percent: status === 'done' && files.length ? 100 : bytes ? Math.min(99, Math.round(transferred / bytes)) : 0,
+  }
 }
 
 function uploadMultipartWithProgress(
@@ -49,6 +66,7 @@ function uploadMultipartWithProgress(
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${API_URL}/uploads`)
     const token = getAccessToken()
+    const refreshToken = getRefreshToken()
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
 
     const onAbort = () => xhr.abort()
@@ -68,11 +86,15 @@ function uploadMultipartWithProgress(
     xhr.onload = async () => {
       signal?.removeEventListener('abort', onAbort)
       if (xhr.status === 401 && !retried) {
-        if (await refreshAccessToken()) {
-          uploadMultipartWithProgress(file, folderId, targetAccountId, onProgress, signal, true).then(resolve, reject)
+        try {
+          if (await refreshAccessToken(token, refreshToken) && getRefreshToken() === refreshToken) {
+            uploadMultipartWithProgress(file, folderId, targetAccountId, onProgress, signal, true).then(resolve, reject)
+            return
+          }
+        } catch (error) {
+          reject(error)
           return
         }
-        clearAuthSession()
       }
       if (xhr.status >= 200 && xhr.status < 300) {
         onProgress(100)
@@ -100,17 +122,19 @@ function uploadMultipartWithProgress(
 async function resolveSubfolderMap(
   baseFolderId: string | null,
   folderPaths: string[],
+  signal: AbortSignal,
 ): Promise<Map<string, string>> {
   const pathToFolderId = new Map<string, string>()
   if (folderPaths.length === 0) return pathToFolderId
 
-  const existing = await apiFetch<{ folders: BackendFolderSummary[] }>('/folders?all=1')
+  const existing = await apiFetch<{ folders: BackendFolderSummary[] }>('/folders?all=1', { signal })
   const lookup = new Map<string, string>()
   for (const folder of existing.folders) {
     lookup.set(`${folder.parentId ?? ''}::${folder.name}`, folder.id)
   }
 
   for (const fullPath of folderPaths) {
+    signal.throwIfAborted()
     const parts = fullPath.split('/').filter(Boolean)
     const name = parts[parts.length - 1]
     const parentPath = parts.slice(0, -1).join('/')
@@ -120,6 +144,7 @@ async function resolveSubfolderMap(
     if (!folderId) {
       const created = await apiFetch<{ folder: BackendFolderSummary }>('/folders', {
         method: 'POST',
+        signal,
         body: JSON.stringify({ name, parentId: parentId ?? null }),
       })
       folderId = created.folder.id
@@ -131,114 +156,120 @@ async function resolveSubfolderMap(
   return pathToFolderId
 }
 
-export function UploadProvider({ children }: { children: ReactNode }) {
-  const [uploadProgress, setUploadProgress] = useState<UploadProgressState>({
-    open: false,
-    fileName: '',
-    percent: 0,
-    status: 'uploading',
-    files: []
-  })
-  const [resumableSessions, setResumableSessions] = useState<Record<string, ResumableSession>>({})
-  const abortControllersRef = useRef<Record<string, AbortController>>({})
-  const cancelledKeysRef = useRef<Set<string>>(new Set())
-  const batchCancelledRef = useRef(false)
+async function uploadSingleFileResumable(
+  session: ResumableSession,
+  onProgress: (percent: number) => void,
+  signal: AbortSignal,
+) {
+  const { file, folderId, targetAccountId } = session
+  if (file.size <= 0) throw new Error('Empty files are not supported.')
 
-  async function uploadSingleFileResumable(
-    file: File,
-    folderId: string | null,
-    onProgress: (percent: number) => void,
-    sessionIdToRetry?: string,
-    targetAccountId?: string | null,
-    sessionKey?: string,
-  ) {
-    if (file.size <= 0) {
-      throw new Error('Empty (0-byte) files are not supported.')
+  let startOffset = 0
+  if (session.sessionId) {
+    const data = await apiFetch<{ status: string; offset: string }>(`/uploads/resumable/status/${session.sessionId}`, { signal })
+    if (data.status === 'completed') return
+    if (data.status === 'failed') {
+      session.sessionId = ''
+    } else {
+      startOffset = Number(data.offset)
+      if (data.status !== 'uploading' || !Number.isSafeInteger(startOffset) || startOffset < 0 || startOffset >= file.size) {
+        throw new Error('Could not confirm the upload position. Retry to check again.')
+      }
     }
+  }
 
-    const key = sessionKey || file.name
-    const controller = new AbortController()
-    abortControllersRef.current[key] = controller
-    const signal = controller.signal
+  if (!session.sessionId) {
+    const init = await apiFetch<{ sessionId?: string; provider: string; targetAccountId?: string }>('/uploads/resumable/init', {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        sizeBytes: String(file.size),
+        folderId: folderId || undefined,
+        targetAccountId: targetAccountId || undefined,
+      }),
+    })
+    if (init.provider === 's3') {
+      return uploadMultipartWithProgress(file, folderId ?? null, init.targetAccountId ?? targetAccountId, onProgress, signal)
+    }
+    if (!init.sessionId) throw new Error('Missing upload session ID.')
+    session.sessionId = init.sessionId
+  }
 
-    const CHUNK_SIZE = 5 * 1024 * 1024 // 5MB chunks (must be multiple of 256KB for Google Drive)
-    let sessionId = sessionIdToRetry || ''
-    let startOffset = 0
+  const chunkSize = 5 * 1024 * 1024 // Google requires multiples of 256 KiB.
+  while (startOffset < file.size) {
+    signal.throwIfAborted()
+    const endOffset = Math.min(startOffset + chunkSize, file.size)
+    const response = await fetchWithAuth(`/uploads/resumable/chunk/${session.sessionId}`, {
+      method: 'PUT',
+      signal,
+      headers: {
+        'Content-Range': `bytes ${startOffset}-${endOffset - 1}/${file.size}`,
+        'Content-Type': 'application/octet-stream',
+      },
+      body: file.slice(startOffset, endOffset),
+    })
+    if (!response.ok) {
+      const error = await response.json().catch(() => null) as { message?: string } | null
+      throw new Error(error?.message || 'Chunk upload failed.')
+    }
+    const data = await response.json() as { status: string; offset?: string }
+    if (data.status === 'completed') return
 
-    // Pre-save session parameters so that retry is functional even if the init API call fails
-    setResumableSessions(prev => ({
-      ...prev,
-      [key]: { sessionId, file, folderId, targetAccountId }
-    }))
+    const nextOffset = Number(data.offset)
+    if (data.status !== 'uploading' || !Number.isSafeInteger(nextOffset) || nextOffset <= startOffset || nextOffset > endOffset || nextOffset === file.size) {
+      throw new Error('Storage did not confirm this chunk. Retry to check the upload position.')
+    }
+    startOffset = nextOffset
+    onProgress(Math.min(99, Math.round((startOffset / file.size) * 100)))
+  }
+}
 
+function notifyUploaded() {
+  window.dispatchEvent(new Event('nanodrive:storage-changed'))
+  window.dispatchEvent(new Event('nanodrive:upload-completed'))
+}
+
+export function UploadProvider({ children }: { children: ReactNode }) {
+  const [uploadProgress, setUploadProgress] = useState(() => summarize([]))
+  // Only failed transfers retain a File for retry. Completed rows hold display metadata.
+  const tasks = useRef(new Map<string, UploadTask>())
+
+  function publish() {
+    setUploadProgress(summarize(Array.from(tasks.current.values(), task => task.progress)))
+  }
+
+  function fail(task: UploadTask, error: unknown) {
+    if (task.controller.signal.aborted) return
+    const retryable = Boolean(task.session && task.session.file.size > 0)
+    if (!retryable) task.session = undefined
+    task.progress = {
+      ...task.progress,
+      status: 'error',
+      error: error instanceof Error ? error.message : 'Upload failed.',
+      retryable,
+    }
+  }
+
+  async function runTask(task: UploadTask) {
+    const { signal } = task.controller
+    if (signal.aborted || !task.session) return false
     try {
-      // 1. Initialize or get status
-      if (!sessionId) {
-        const initData = await apiFetch<{ sessionId: string; provider: string }>('/uploads/resumable/init', {
-          method: 'POST',
-          signal,
-          body: JSON.stringify({
-            fileName: file.name,
-            mimeType: file.type || 'application/octet-stream',
-            sizeBytes: String(file.size),
-            folderId: folderId || undefined,
-            targetAccountId: targetAccountId || undefined
-          })
-        })
-        if (initData.provider !== 'google_drive') {
-          await uploadMultipartWithProgress(file, folderId, targetAccountId, onProgress, signal)
-          return
-        }
-        sessionId = initData.sessionId
-        setResumableSessions(prev => ({
-          ...prev,
-          [key]: { sessionId, file, folderId, targetAccountId }
-        }))
-      } else {
-        const statusData = await apiFetch<{ status: string; offset: string }>(`/uploads/resumable/status/${sessionId}`, { signal })
-        startOffset = Number(statusData.offset)
-        if (statusData.status === 'completed') {
-          onProgress(100)
-          return
-        }
-      }
-
-      // 2. Upload chunk by chunk
-      while (startOffset < file.size) {
-        if (signal.aborted) throw new DOMException('Upload cancelled', 'AbortError')
-        const endOffset = Math.min(startOffset + CHUNK_SIZE, file.size)
-        const chunk = file.slice(startOffset, endOffset)
-
-        const response = await fetchWithAuth(`/uploads/resumable/chunk/${sessionId}`, {
-          method: 'PUT',
-          signal,
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'Content-Range': `bytes ${startOffset}-${endOffset - 1}/${file.size}`,
-            'Content-Length': String(chunk.size)
-          },
-          body: chunk
-        })
-
-        if (!response.ok) {
-          const err = await response.json().catch(() => ({ message: 'Chunk upload failed' })) as { message?: string }
-          throw new Error(err.message || 'Chunk upload failed')
-        }
-
-        const resData = await response.json() as { status: string; offset?: string }
-        if (resData.status === 'completed') {
-          onProgress(100)
-          break
-        }
-
-        startOffset = Number(resData.offset)
-        const percent = Math.min(99, Math.round((startOffset / file.size) * 100))
-        onProgress(percent)
-      }
+      await uploadSingleFileResumable(task.session, percent => {
+        if (signal.aborted || percent === task.progress.percent || percent === 100) return
+        task.progress = { ...task.progress, percent }
+        publish()
+      }, signal)
+      if (signal.aborted) return false
+      task.progress = { ...task.progress, percent: 100, status: 'done' }
+      task.session = undefined
+      return true
+    } catch (error) {
+      fail(task, error)
+      return false
     } finally {
-      if (abortControllersRef.current[key] === controller) {
-        delete abortControllersRef.current[key]
-      }
+      if (!signal.aborted) publish()
     }
   }
 
@@ -248,200 +279,100 @@ export function UploadProvider({ children }: { children: ReactNode }) {
     targetAccountId?: string | null,
     explicitFolderPaths: string[] = [],
   ) {
-    const candidates: UploadCandidate[] = itemsToUpload.map((item) =>
-      item instanceof File
-        ? { file: item, relativePath: item.webkitRelativePath || item.name }
-        : item,
-    )
+    const candidates = itemsToUpload.map(item => item instanceof File
+      ? { file: item, relativePath: item.webkitRelativePath || item.name }
+      : item)
     const folderPaths = collectFolderPaths(candidates, explicitFolderPaths)
-    if (candidates.length === 0 && folderPaths.length === 0) return
+    if (!candidates.length && !folderPaths.length) return
 
-    if (candidates.length === 0) {
-      await resolveSubfolderMap(targetFolderId, folderPaths)
-      window.dispatchEvent(new Event('nanodrive:upload-completed'))
+    const batch = new AbortController()
+    if (![...tasks.current.values()].some(task => task.progress.status !== 'done')) tasks.current.clear()
+
+    function enqueue(path: string, size: number) {
+      // The UI uses this label for cancel/retry. Never change the name sent to storage.
+      let name = path
+      for (let suffix = 2; tasks.current.has(name); suffix++) name = `${path} (${suffix})`
+      const task: UploadTask = {
+        batch,
+        controller: new AbortController(),
+        progress: { name, size, percent: 0, status: 'uploading' },
+      }
+      tasks.current.set(name, task)
+      return task
+    }
+
+    const queued = candidates.map(({ file, relativePath }) => enqueue(relativePath, file.size))
+    if (!queued.length) queued.push(enqueue(folderPaths[0], 0))
+    publish()
+
+    let folders: Map<string, string>
+    try {
+      folders = await resolveSubfolderMap(targetFolderId, folderPaths, batch.signal)
+    } catch (error) {
+      if (batch.signal.aborted) return
+      for (const task of queued) fail(task, error)
+      publish()
       return
     }
-
-    batchCancelledRef.current = false
-    cancelledKeysRef.current.clear()
-
-    setUploadProgress({
-      open: true,
-      fileName: candidates.length === 1 ? candidates[0].relativePath : `${candidates.length} files`,
-      percent: 0,
-      status: 'uploading',
-      files: candidates.map(c => ({ name: c.relativePath, size: c.file.size, percent: 0, status: 'uploading' }))
-    })
-
-    let pathToFolderId = new Map<string, string>()
-    if (folderPaths.length > 0) {
-      try {
-        pathToFolderId = await resolveSubfolderMap(targetFolderId, folderPaths)
-      } catch (err) {
-        console.error('Failed to create subfolders for upload:', err)
-        setUploadProgress((current) => ({
-          ...current,
-          status: 'error',
-          files: current.files.map((f) => ({ ...f, status: 'error' })),
-        }))
-        return
-      }
+    if (batch.signal.aborted) return
+    if (!candidates.length) {
+      queued[0].progress = { ...queued[0].progress, status: 'done', percent: 100 }
+      publish()
     }
 
-    let hadError = false
-    let anyUploaded = false
-
-    for (let i = 0; i < candidates.length; i++) {
-      if (batchCancelledRef.current) break
-      const { file, relativePath } = candidates[i]
-      if (cancelledKeysRef.current.has(relativePath)) continue
-      const parentPath = relativePath.split('/').slice(0, -1).join('/')
-      const resolvedFolderId = parentPath ? (pathToFolderId.get(parentPath) ?? targetFolderId) : targetFolderId
-      try {
-        await uploadSingleFileResumable(file, resolvedFolderId, (filePercent) => {
-          setUploadProgress((current) => {
-            const nextFiles = current.files.map((item) =>
-              item.name === relativePath
-                ? { ...item, percent: filePercent, status: filePercent >= 100 ? ('done' as const) : ('uploading' as const) }
-                : item,
-            )
-            const overallPercent = nextFiles.length > 0
-              ? Math.round(nextFiles.reduce((sum, f) => sum + f.percent, 0) / nextFiles.length)
-              : 0
-            return {
-              ...current,
-              percent: overallPercent,
-              files: nextFiles
-            }
-          })
-        }, undefined, targetAccountId, relativePath)
-        anyUploaded = true
-      } catch (err) {
-        if (isAbortError(err) || batchCancelledRef.current || cancelledKeysRef.current.has(relativePath)) {
-          continue
-        }
-        hadError = true
-        console.error('File upload failed:', relativePath, err)
-        setUploadProgress((current) => {
-          const nextFiles = current.files.map((item) =>
-            item.name === relativePath ? { ...item, status: 'error' as const } : item,
-          )
-          return {
-            ...current,
-            status: 'partial',
-            files: nextFiles
-          }
-        })
-      }
+    let uploaded = false
+    for (const [index, task] of queued.entries()) {
+      if (batch.signal.aborted) break
+      if (task.controller.signal.aborted || !candidates[index]) continue
+      const { file, relativePath } = candidates[index]
+      const parentPath = relativePath.replace(/\\/g, '/').split('/').slice(0, -1).join('/')
+      const folderId = folders.get(parentPath) ?? targetFolderId
+      task.session = { file, folderId, targetAccountId, sessionId: '' }
+      if (await runTask(task)) uploaded = true
     }
-
-    if (!batchCancelledRef.current) {
-      setUploadProgress((current) => {
-        if (current.files.length === 0) return { ...current, open: false }
-        const allDone = !hadError && current.files.every((f) => f.status === 'done')
-        return {
-          ...current,
-          status: allDone ? 'done' : (current.files.some((f) => f.status === 'error') ? 'partial' : 'done'),
-        }
-      })
-    }
-
-    if (anyUploaded) {
-      window.dispatchEvent(new Event('nanodrive:storage-changed'))
-      window.dispatchEvent(new Event('nanodrive:upload-completed'))
-    }
+    if (uploaded || folderPaths.length) notifyUploaded()
   }
 
   async function retryFailedUpload(fileName: string) {
-    const session = resumableSessions[fileName]
-    if (!session) return
-
-    cancelledKeysRef.current.delete(fileName)
-    batchCancelledRef.current = false
-
-    setUploadProgress((current) => {
-      const nextFiles = current.files.map(f => f.name === fileName ? { ...f, status: 'uploading' as const } : f)
-      return {
-        ...current,
-        status: 'uploading',
-        files: nextFiles
-      }
-    })
-
-    try {
-      await uploadSingleFileResumable(session.file, session.folderId || null, (filePercent) => {
-        setUploadProgress((current) => {
-          const nextFiles = current.files.map((item) =>
-            item.name === fileName
-              ? { ...item, percent: filePercent, status: filePercent >= 100 ? ('done' as const) : ('uploading' as const) }
-              : item,
-          )
-          const overallPercent = nextFiles.length > 0
-            ? Math.round(nextFiles.reduce((sum, f) => sum + f.percent, 0) / nextFiles.length)
-            : 0
-          const allDone = nextFiles.every(f => f.status === 'done')
-          return {
-            ...current,
-            percent: overallPercent,
-            status: allDone ? 'done' : 'uploading',
-            files: nextFiles
-          }
-        })
-      }, session.sessionId, session.targetAccountId, fileName)
-
-      window.dispatchEvent(new Event('nanodrive:storage-changed'))
-      window.dispatchEvent(new Event('nanodrive:upload-completed'))
-    } catch (err) {
-      if (isAbortError(err) || cancelledKeysRef.current.has(fileName)) return
-      console.error('Retry upload failed:', fileName, err)
-      setUploadProgress((current) => {
-        const nextFiles = current.files.map(f => f.name === fileName ? { ...f, status: 'error' as const } : f)
-        return {
-          ...current,
-          status: 'partial',
-          files: nextFiles
-        }
-      })
-    }
+    const task = tasks.current.get(fileName)
+    if (!task?.session || task.progress.status !== 'error') return
+    task.progress = { ...task.progress, status: 'uploading', percent: 0, error: undefined }
+    publish()
+    if (await runTask(task)) notifyUploaded()
   }
 
   function cancelUpload(fileName?: string) {
-    if (!fileName) {
-      batchCancelledRef.current = true
-      for (const controller of Object.values(abortControllersRef.current)) {
-        controller.abort()
+    if (fileName === undefined) {
+      for (const task of tasks.current.values()) {
+        task.batch.abort()
+        task.controller.abort()
       }
-      abortControllersRef.current = {}
-      setResumableSessions({})
-      setUploadProgress({ open: false, fileName: '', percent: 0, status: 'done', files: [] })
-      return
+      tasks.current.clear()
+    } else {
+      const task = tasks.current.get(fileName)
+      if (!task) return
+      tasks.current.delete(fileName)
+      task.controller.abort()
+      if (![...tasks.current.values()].some(other => other.batch === task.batch && other.progress.status === 'uploading')) {
+        task.batch.abort()
+      }
     }
-
-    cancelledKeysRef.current.add(fileName)
-    abortControllersRef.current[fileName]?.abort()
-    delete abortControllersRef.current[fileName]
-    setResumableSessions((prev) => {
-      const next = { ...prev }
-      delete next[fileName]
-      return next
-    })
-    setUploadProgress((current) => {
-      const nextFiles = current.files.filter((f) => f.name !== fileName)
-      if (nextFiles.length === 0) {
-        return { open: false, fileName: '', percent: 0, status: 'done', files: [] }
-      }
-      const overallPercent = Math.round(nextFiles.reduce((sum, f) => sum + f.percent, 0) / nextFiles.length)
-      const hasError = nextFiles.some((f) => f.status === 'error')
-      const hasUploading = nextFiles.some((f) => f.status === 'uploading')
-      return {
-        ...current,
-        fileName: nextFiles.length === 1 ? nextFiles[0].name : `${nextFiles.length} files`,
-        percent: overallPercent,
-        status: hasUploading ? 'uploading' : (hasError ? 'partial' : 'done'),
-        files: nextFiles,
-      }
-    })
+    publish()
   }
+
+  useEffect(() => {
+    const clear = () => cancelUpload()
+    const onStorage = (event: StorageEvent) => {
+      // Never continue a queued file under another tab's newly signed-in account.
+      if (event.key === null || event.key === 'nanodrive.refreshToken') clear()
+    }
+    window.addEventListener('nanodrive:auth-cleared', clear)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('nanodrive:auth-cleared', clear)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [])
 
   return (
     <UploadContext.Provider value={{ uploadProgress, setUploadProgress, uploadFiles, retryFailedUpload, cancelUpload }}>

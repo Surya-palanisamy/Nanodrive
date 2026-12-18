@@ -1,144 +1,179 @@
-import { FolderOpen, MoreVertical, Star } from 'lucide-react'
-import { type MouseEvent, useState } from 'react'
-import { AvatarStack } from '@/components/drive/AvatarStack'
+import { FolderInput, FolderOpen, Link2, MoreHorizontal, Star } from 'lucide-react'
+import type { MouseEvent } from 'react'
 import { FileIcon } from '@/components/drive/FileIcon'
 import type { FileItem } from '@/data/drive-data'
-import { apiFetch } from '@/lib/api'
+import { cn } from '@/lib/utils'
 
-export function FileTable({ files, mode = 'default', selectedFileIds = new Set<string>(), allSelected = false, onFileContextMenu, onToggleFile, onToggleAll }: { files: FileItem[]; mode?: 'default' | 'shared' | 'recent' | 'starred' | 'archived'; selectedFileIds?: Set<string>; allSelected?: boolean; onFileContextMenu?: (event: MouseEvent<HTMLElement>, file: FileItem) => void; onToggleFile?: (file: FileItem) => void; onToggleAll?: () => void }) {
-  const [copiedFileId, setCopiedFileId] = useState<string | null>(null)
+export type FileViewProps = {
+  files: FileItem[]
+  selectedFileIds?: Set<string>
+  onFileContextMenu?: (event: MouseEvent<HTMLElement>, file: FileItem) => void
+  onToggleFile?: (file: FileItem) => void
+  onPreview?: (file: FileItem) => void
+  onCopyLink?: (file: FileItem) => void
+}
+
+const columnTitles = {
+  default: 'Folder',
+  shared: 'Owner',
+  recent: 'Last opened',
+  starred: 'Starred on',
+  archived: 'Archived on',
+}
+
+type TableProps = FileViewProps & {
+  mode?: keyof typeof columnTitles
+  allSelected?: boolean
+  onToggleAll?: () => void
+}
+
+const actionClass = 'flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-indigo-500/10 hover:text-indigo-600 dark:hover:text-indigo-300'
+
+export function FileActions({ file, onFileContextMenu, onCopyLink }: Pick<FileViewProps, 'onFileContextMenu' | 'onCopyLink'> & { file: FileItem }) {
+  return (
+    <div className="flex items-center justify-end">
+      <div className="hidden opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 xl:flex">
+        {onCopyLink && (
+          <button
+            type="button" title="Copy Link" aria-label={`Copy link for ${file.name}`}
+            className={actionClass}
+            onClick={(event) => { event.stopPropagation(); onCopyLink(file) }}
+          >
+            <Link2 className="size-4" />
+          </button>
+        )}
+        <button
+          type="button" title="Move File" aria-label={`Move ${file.name}`}
+          className={actionClass}
+          onClick={(event) => {
+            event.stopPropagation()
+            window.dispatchEvent(new CustomEvent('nanodrive:open-move-modal', { detail: file }))
+          }}
+        >
+          <FolderInput className="size-4" />
+        </button>
+      </div>
+      {onFileContextMenu && (
+        <button
+          type="button" aria-haspopup="menu" aria-label={`Open ${file.name} menu`}
+          className={actionClass}
+          onClick={(event) => { event.stopPropagation(); onFileContextMenu(event, file) }}
+        >
+          <MoreHorizontal className="size-5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function FileTable({ files, mode = 'default', selectedFileIds, allSelected = false, onFileContextMenu, onToggleFile, onToggleAll, onPreview, onCopyLink }: TableProps) {
+  const partial = !allSelected && files.some(file => file.id && selectedFileIds?.has(file.id))
 
   return (
-    <div className="mt-4">
-      {/* Mobile card view */}
-      <div className="grid gap-2.5 sm:hidden">
-        {onToggleAll ? (
-          <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold shadow-sm">
-            <span>Select all files</span>
-            <input type="checkbox" className="h-5 w-5 accent-blue-600" checked={allSelected} onChange={onToggleAll} />
-          </label>
-        ) : null}
-        {files.map((file) => {
-          const selected = selectedFileIds.has(file.id ?? '')
-          const meta = mode === 'archived' ? file.location : mode === 'recent' ? file.openedDate : mode === 'starred' ? file.starredDate : file.date
-          return (
-            <article key={file.id ?? file.name} draggable onDragStart={(event) => { event.dataTransfer.setData('text/plain', file.id ?? ''); event.dataTransfer.effectAllowed = 'move' }} onClick={() => onToggleFile?.(file)} onContextMenu={(event) => onFileContextMenu?.(event, file)} className={selected ? 'overflow-hidden rounded-2xl border file-selected p-3.5 shadow-sm cursor-grab active:cursor-grabbing' : 'overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm cursor-grab active:cursor-grabbing'}>
-              <div className="flex items-center gap-3">
-                {onToggleFile ? <input type="checkbox" className="h-4 w-4 shrink-0 accent-blue-600" checked={selected} onChange={() => onToggleFile?.(file)} onClick={(event) => event.stopPropagation()} /> : null}
-                <div className="shrink-0">{mode === 'starred' ? <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" /> : <FileIcon kind={file.kind} />}</div>
-                <div className="min-w-0 flex-1 overflow-hidden">
-                  <h3 className="truncate text-sm font-bold leading-snug text-slate-950" title={file.name}>{file.name}</h3>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
-                    <span>{meta}</span>
-                    <span>·</span>
-                    <span>{file.size}</span>
-                    {file.folderName && <><span>·</span><span className="flex items-center gap-0.5 text-blue-500"><FolderOpen className="h-3 w-3" />{file.folderName}</span></>}
-                  </div>
-                </div>
-                <button className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100" onClick={(event) => { event.stopPropagation(); onFileContextMenu?.(event, file) }} aria-label={`Open ${file.name} menu`}><MoreVertical className="h-4 w-4" /></button>
-              </div>
-            </article>
-          )
-        })}
-      </div>
-
-      {/* Desktop table view */}
-      <div className="hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[760px] border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-200/20 text-slate-950">
-              <th className="w-9 py-2.5"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={allSelected} onChange={onToggleAll} /></th>
-              <th className="py-2.5 font-extrabold">Name</th>
-              {mode === 'default' ? <th className="py-2.5 font-extrabold text-slate-500 font-semibold">Folder</th> : null}
-              {mode === 'shared' ? <th className="py-2.5 font-extrabold">Owner</th> : null}
-              {mode === 'recent' ? <th className="py-2.5 font-extrabold">Last Opened</th> : null}
-              {mode === 'starred' ? <th className="py-2.5 font-extrabold">Starred On</th> : null}
-              {mode === 'archived' ? <th className="py-2.5 font-extrabold">Archived Date</th> : null}
-              {mode === 'archived' ? <th className="py-2.5 font-extrabold">Original Location</th> : <th className="py-2.5 font-extrabold">Last Modified</th>}
-              <th className="py-2.5 font-extrabold">Size</th>
-              <th className="py-2.5 font-extrabold">Access</th>
-              <th className="py-2.5" />
-            </tr>
-          </thead>
-          <tbody>
-            {files.map((file) => (
-              <tr key={file.id ?? file.name} draggable onDragStart={(event) => { event.dataTransfer.setData('text/plain', file.id ?? ''); event.dataTransfer.effectAllowed = 'move' }} onContextMenu={(event) => onFileContextMenu?.(event, file)} onClick={() => onToggleFile?.(file)} className={selectedFileIds.has(file.id ?? '') ? 'group border-b file-selected transition hover:bg-orange-500/15 cursor-grab active:cursor-grabbing' : 'group border-b border-slate-200/10 transition hover:bg-slate-100 cursor-grab active:cursor-grabbing'}>
-                <td className="py-2.5"><input type="checkbox" className="h-4 w-4 accent-blue-600" checked={selectedFileIds.has(file.id ?? '')} onChange={() => onToggleFile?.(file)} onClick={(event) => event.stopPropagation()} /></td>
-                <td className="py-2.5 font-semibold">
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    {mode === 'starred' ? <Star className="h-4 w-4 shrink-0 fill-yellow-400 text-yellow-400" /> : <FileIcon kind={file.kind} />}
-                    <span className="truncate max-w-[200px] lg:max-w-[280px]" title={file.name}>{file.name}</span>
-                  </span>
-                </td>
-                {/* Folder path column — only in default mode */}
-                {mode === 'default' ? (
-                  <td className="py-2.5 text-slate-400">
-                    {file.folderName ? (
-                      <span className="flex items-center gap-1 text-xs font-medium text-blue-500">
-                        <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate max-w-[120px]">{file.folderName}</span>
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-300">—</span>
-                    )}
+    <div className="mt-3 overflow-hidden rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)]">
+      <table aria-label="Files" className="w-full table-fixed border-collapse text-left text-sm">
+        <thead className="hidden bg-slate-50 text-xs sm:table-header-group">
+          <tr className="[&>th]:py-3 [&>th]:font-semibold [&>th]:text-slate-500">
+            {onToggleFile && (
+              <th scope="col" className="w-11 text-center">
+                {onToggleAll && (
+                  <input
+                    type="checkbox" aria-label="Select all files"
+                    className="size-4 cursor-pointer align-middle accent-indigo-600"
+                    ref={node => { if (node) node.indeterminate = partial }}
+                    checked={allSelected}
+                    onChange={onToggleAll}
+                  />
+                )}
+              </th>
+            )}
+            <th scope="col" className={onToggleFile ? '' : 'pl-3'}>Name</th>
+            <th scope="col" className="hidden w-[15%] md:table-cell">{columnTitles[mode]}</th>
+            <th scope="col" className="w-[21%]">{mode === 'archived' ? 'Original location' : 'Added'}</th>
+            <th scope="col" className="w-24">Size</th>
+            <th scope="col" className="hidden w-[17%] xl:table-cell">{mode === 'default' ? 'Storage' : 'Access'}</th>
+            <th scope="col" className="w-12 xl:w-[120px]"><span className="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {files.map(file => {
+            const selected = file.id && selectedFileIds?.has(file.id)
+            const detail = {
+              default: file.folderName,
+              shared: file.owner,
+              recent: file.openedDate,
+              starred: file.starredDate,
+              archived: file.archivedDate,
+            }[mode]
+            const date = mode === 'archived' ? file.location : file.date
+            return (
+              <tr
+                key={file.id ?? file.name}
+                draggable={!!file.id}
+                onDragStart={(event) => {
+                  event.dataTransfer.setData('application/x-nanodrive-file-id', file.id ?? '')
+                  event.dataTransfer.effectAllowed = 'move'
+                }}
+                onContextMenu={(event) => onFileContextMenu?.(event, file)}
+                onClick={() => onToggleFile?.(file)}
+                className={cn(
+                  'group border-t border-[var(--card-border)] transition-colors max-sm:first:border-t-0',
+                  selected ? 'bg-indigo-500/10' : 'hover:bg-indigo-500/5',
+                )}
+              >
+                {onToggleFile && (
+                  <td className="w-10 text-center sm:w-11">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${file.name}`}
+                      className="size-4 cursor-pointer align-middle accent-indigo-600"
+                      checked={!!selected}
+                      onChange={() => onToggleFile(file)}
+                      onClick={(event) => event.stopPropagation()}
+                    />
                   </td>
-                ) : null}
-                {mode === 'shared' ? <td className="py-2.5 text-slate-500">{file.owner}</td> : null}
-                {mode === 'recent' ? <td className="py-2.5 text-slate-500">{file.openedDate}</td> : null}
-                {mode === 'starred' ? <td className="py-2.5 text-slate-500">{file.starredDate}</td> : null}
-                {mode === 'archived' ? <td className="py-2.5 text-slate-500">{file.archivedDate}</td> : null}
-                <td className="py-2.5 text-slate-500">{mode === 'archived' ? file.location : file.date}</td>
-                <td className="py-2.5 text-slate-500">{file.size}</td>
-                <td className="py-2.5 text-slate-500"><span className="flex items-center gap-2"><AvatarStack count={file.shared} />{file.access}</span></td>
-                <td className="py-2.5 text-right">
-                  <div className="flex items-center justify-end gap-1.5">
-                    {/* Hover shortcuts */}
-                    <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex gap-1.5">
-                      <button
-                        title="Copy Link"
-                        onClick={async (event) => {
-                          event.stopPropagation()
-                          try {
-                            const data = await apiFetch<{ url: string | null }>(`/files/${file.id}/view-url`)
-                            if (data.url) {
-                              await navigator.clipboard.writeText(data.url)
-                              setCopiedFileId(file.id ?? null)
-                              setTimeout(() => setCopiedFileId(null), 2000)
-                            } else {
-                              const shareData = await apiFetch<{ url: string }>(`/files/${file.id}/share`, { method: 'POST' })
-                              await navigator.clipboard.writeText(shareData.url)
-                              setCopiedFileId(file.id ?? null)
-                              setTimeout(() => setCopiedFileId(null), 2000)
-                            }
-                          } catch { /* ignore */ }
-                        }}
-                        className={
-                          copiedFileId === file.id
-                            ? "inline-flex h-7 px-2 items-center justify-center rounded-lg text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-all scale-95"
-                            : "inline-flex h-7 px-2 items-center justify-center rounded-lg text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors"
-                        }
-                      >
-                        {copiedFileId === file.id ? 'Copied!' : 'Copy Link'}
-                      </button>
-                      <button
-                        title="Move File"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          window.dispatchEvent(new CustomEvent('nanodrive:open-move-modal', { detail: file }))
-                        }}
-                        className="inline-flex h-7 px-2 items-center justify-center rounded-lg text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
-                      >
-                        Move
-                      </button>
+                )}
+                <td className={cn('py-3 pr-2', !onToggleFile && 'pl-3')}>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <FileIcon kind={file.kind} name={file.name} />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 font-semibold">
+                        {onPreview ? (
+                          <button
+                            type="button"
+                            title={file.name}
+                            className="truncate text-left hover:underline"
+                            onClick={(event) => { event.stopPropagation(); onPreview(file) }}
+                          >
+                            {file.name}
+                          </button>
+                        ) : <span className="truncate" title={file.name}>{file.name}</span>}
+                        {(mode === 'starred' || file.starredAt) && <Star aria-label="Starred" className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />}
+                      </div>
+                      <p className="mt-0.5 flex gap-1.5 text-xs text-slate-500 sm:hidden">
+                        <span className="shrink-0 text-slate-500">{file.size}</span>·
+                        <span className="truncate text-slate-500">{detail || date}</span>
+                      </p>
                     </div>
-                    <button className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 shrink-0" onClick={(event) => { event.stopPropagation(); onFileContextMenu?.(event, file) }} aria-label={`Open ${file.name} menu`}><MoreVertical className="h-4 w-4" /></button>
                   </div>
+                </td>
+                <td title={detail || undefined} className="hidden pr-2 text-xs text-slate-500 md:table-cell">
+                  <div className="flex items-center gap-1.5">
+                    {mode === 'default' && detail && <FolderOpen className="size-4 shrink-0 text-slate-400" />}
+                    <span className="truncate text-slate-500">{detail || '—'}</span>
+                  </div>
+                </td>
+                <td title={date} className="hidden truncate pr-3 text-xs text-slate-500 sm:table-cell">{date || '—'}</td>
+                <td className="hidden text-xs text-slate-500 sm:table-cell">{file.size}</td>
+                <td title={file.access} className="hidden truncate text-xs text-slate-500 xl:table-cell">{file.access}</td>
+                <td className="w-11 pr-2 sm:w-12 xl:w-[120px]">
+                  <FileActions file={file} onFileContextMenu={onFileContextMenu} onCopyLink={onCopyLink} />
                 </td>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
 }
