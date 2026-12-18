@@ -55,7 +55,7 @@ export function FolderGrid({
               onDropItem(fileId, folder.id)
             }
           }}
-          className="group relative min-w-0 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] transition-colors hover:border-indigo-400"
+          className="folder-tile group relative min-w-0 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] transition-colors hover:border-indigo-400"
         >
           <button
             type="button"
