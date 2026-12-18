@@ -1,16 +1,15 @@
 services:
-  mysql:
-    image: mysql:8.4
+  postgres:
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-this-root-password}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-nanodrive}
-      MYSQL_USER: ${MYSQL_USER:-nanodrive}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-this-database-password}
+      POSTGRES_DB: ${POSTGRES_DB:-nanodrive}
+      POSTGRES_USER: ${POSTGRES_USER:-nanodrive}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this-database-password}
     volumes:
-      - mysql_data:/var/lib/mysql
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-change-this-root-password}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -20,10 +19,10 @@ services:
       context: ./backend
     restart: unless-stopped
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: mysql://${MYSQL_USER:-nanodrive}:${MYSQL_PASSWORD:-change-this-database-password}@mysql:3306/${MYSQL_DATABASE:-nanodrive}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nanodrive}:${POSTGRES_PASSWORD:-change-this-database-password}@postgres:5432/${POSTGRES_DB:-nanodrive}
       APP_PORT: 4000
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-this-jwt-secret-at-least-32-chars}
@@ -59,4 +58,4 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:5173:80"
 
 volumes:
-  mysql_data:
+  postgres_data:

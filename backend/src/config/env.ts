@@ -17,4 +17,5 @@ const envSchema = z.object({
   ALLOW_REGISTRATION: z.stringbool().default(true),
 })
 
-export const env = envSchema.parse(process.env)
+// Render supplies PORT. APP_PORT remains available for Docker Compose and local use.
+export const env = envSchema.parse({ ...process.env, APP_PORT: process.env.APP_PORT || process.env.PORT || undefined })

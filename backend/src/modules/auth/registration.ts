@@ -22,12 +22,8 @@ export async function isRegistrationOpen() {
 
 async function withUserCreationLock<T>(fn: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<T>) {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT GET_LOCK('nanodrive_user_create', 10)`
-    try {
-      return await fn(tx)
-    } finally {
-      await tx.$queryRaw`SELECT RELEASE_LOCK('nanodrive_user_create')`.catch(() => undefined)
-    }
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(1784523691)`
+    return fn(tx)
   })
 }
 

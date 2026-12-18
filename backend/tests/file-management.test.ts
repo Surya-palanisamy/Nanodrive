@@ -1,4 +1,4 @@
-// Run with NANODRIVE_TEST_DATABASE_URL pointing at a migrated, disposable MySQL database:
+// Run with NANODRIVE_TEST_DATABASE_URL pointing at a migrated, disposable PostgreSQL database:
 // node --import tsx --test tests/file-management.test.ts
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'

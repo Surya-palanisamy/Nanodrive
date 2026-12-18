@@ -27,9 +27,9 @@ $backendEnv = Join-Path $backendDir ".env"
 $frontendEnv = Join-Path $frontendDir ".env"
 
 if (-not (Test-Path -LiteralPath $backendEnv)) {
-    $databaseUrl = Read-Host "MySQL DATABASE_URL [mysql://root@localhost:3306/nanodrive]"
+    $databaseUrl = Read-Host "PostgreSQL DATABASE_URL [postgresql://postgres:postgres@localhost:5432/nanodrive]"
     if ([string]::IsNullOrWhiteSpace($databaseUrl)) {
-        $databaseUrl = "mysql://root@localhost:3306/nanodrive"
+        $databaseUrl = "postgresql://postgres:postgres@localhost:5432/nanodrive"
     }
 
     @(

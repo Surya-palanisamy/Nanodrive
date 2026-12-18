@@ -21,9 +21,9 @@ random_key() {
 }
 
 if [ ! -f "$backend_dir/.env" ]; then
-  printf "MySQL DATABASE_URL [mysql://root@localhost:3306/nanodrive]: "
+  printf "PostgreSQL DATABASE_URL [postgresql://postgres:postgres@localhost:5432/nanodrive]: "
   IFS= read -r database_url
-  database_url=${database_url:-mysql://root@localhost:3306/nanodrive}
+  database_url=${database_url:-postgresql://postgres:postgres@localhost:5432/nanodrive}
 
   {
     printf 'DATABASE_URL="%s"\n' "$database_url"
