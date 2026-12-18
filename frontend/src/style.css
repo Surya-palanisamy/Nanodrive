@@ -245,3 +245,19 @@ select option { background:var(--card-bg); color:var(--text-primary); }
   .dark .drive-workspace { background-size: auto 300px; }
   .workspace-welcome h1 { font-size: 2rem; }
 }
+
+/* Upload dialog and loading states */
+.upload-dialog { background: #20231f !important; border-color: #414a3d !important; padding: 1.5rem; }
+.upload-dialog h2 { font-family: Georgia, serif; font-size: 1.75rem; font-weight: 500; }
+.upload-dropzone { display: grid; justify-items: center; gap: 1rem; padding: 1.75rem 1rem; border: 1px dashed #687d5a; border-radius: 1rem; text-align: center; background: linear-gradient(150deg, #303b2b, #222a21 65%); transition: border-color .2s, background .2s; }
+.upload-dropzone-active { border-color: #c2dda6; background: #364932; }
+.upload-dropzone-icon { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 1rem; background: #a9c991; color: #1d291c; }
+.upload-dropzone-title { font-size: .95rem; font-weight: 700; color: #f0f3e9; }
+.upload-dropzone-hint { margin-top: .25rem; font-size: .8rem; color: #b4c1ac; }
+.upload-dialog select { background-color: #292d28 !important; border-color: #414a3d; }
+.loading-indicator { display: flex; min-height: 7rem; align-items: center; justify-content: center; gap: .75rem; color: var(--text-secondary); font-size: .875rem; }
+.loading-indicator-page { min-height: 100dvh; flex-direction: column; }
+.loading-indicator-mark { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border: 2px solid #4b5a45; border-top-color: #b5ce98; border-radius: 50%; animation: loading-spin .9s linear infinite; }
+.loading-indicator-mark span { width: .55rem; height: .55rem; border-radius: 50%; background: #b5ce98; }
+@keyframes loading-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loading-indicator-mark { animation: none; } }
