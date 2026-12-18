@@ -37,9 +37,9 @@ fileRouter.get('/preview/:token', async (req, res, next) => {
 
 fileRouter.use(requireAuth)
 
-// MySQL implements Prisma's contains filter with LIKE. Match the user's text literally.
+// Escape SQL LIKE wildcards so search matches the user's text literally.
 function fileNameFilter(query?: string) {
-  return query ? { name: { contains: query.replace(/[\\%_]/g, '\\$&') } } : {}
+  return query ? { name: { contains: query.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } } : {}
 }
 
 const typeFilters = {
@@ -155,7 +155,7 @@ fileRouter.patch('/batch', async (req: AuthRequest, res, next) => {
       folderId: z.string().nullable().optional(),
       starred: z.boolean().optional(),
     }).parse(req.body)
-    const normalizedFolderId = body.folderId === '' ? null : body.folderId
+    const normalizedFolderId = body.folderId === '' ? null : body.folderId?.toLowerCase()
     const targetFolder = normalizedFolderId
       ? await prisma.folder.findFirstOrThrow({ where: { id: normalizedFolderId, userId: req.user!.id, deletedAt: null }, select: { id: true, providerFolderId: true, connectedAccountId: true } })
       : null
@@ -436,7 +436,7 @@ fileRouter.patch('/:id', async (req: AuthRequest, res, next) => {
       folderId: z.string().nullable().optional(),
       starred: z.boolean().optional(),
     }).parse(req.body)
-    const normalizedFolderId = body.folderId === '' ? null : body.folderId
+    const normalizedFolderId = body.folderId === '' ? null : body.folderId?.toLowerCase()
     const fileId = String(req.params.id)
     const file = await prisma.file.findFirstOrThrow({ where: { id: fileId, userId: req.user!.id, status: 'active' }, include: { connectedAccount: true } })
     const targetFolder = normalizedFolderId

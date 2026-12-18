@@ -211,7 +211,7 @@ systemRouter.get('/backup', (req, res, next) => {
   try {
     const dbPath = getDatabaseFilePath()
     if (!dbPath) {
-      return res.status(501).json({ code: 'UNSUPPORTED_DATABASE', message: 'File backup is only supported for SQLite databases. Use mysqldump for MySQL.' })
+      return res.status(501).json({ code: 'UNSUPPORTED_DATABASE', message: 'File backup is only supported for SQLite databases. Use pg_dump for PostgreSQL.' })
     }
     if (!fs.existsSync(dbPath)) {
       return res.status(404).json({ code: 'NOT_FOUND', message: 'Database file not found.' })
@@ -233,7 +233,7 @@ systemRouter.post('/restore', (req, res, next) => {
   try {
     const dbPath = getDatabaseFilePath()
     if (!dbPath) {
-      return res.status(501).json({ code: 'UNSUPPORTED_DATABASE', message: 'File restore is only supported for SQLite databases. Use mysql import for MySQL.' })
+      return res.status(501).json({ code: 'UNSUPPORTED_DATABASE', message: 'File restore is only supported for SQLite databases. Use pg_restore or psql for PostgreSQL.' })
     }
     const contentType = req.headers['content-type']
     if (!contentType?.includes('multipart/form-data')) {

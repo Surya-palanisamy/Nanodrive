@@ -20,7 +20,7 @@ const createSchema = z.object({
   name: z.string().min(1).max(255),
   color: colorSchema.optional(),
   iconUrl: iconUrlSchema.nullable().optional(),
-  parentId: z.string().nullable().optional().transform((v) => (v === '' ? null : v)),
+  parentId: z.string().nullable().optional().transform((v) => (v === '' ? null : v?.toLowerCase())),
 })
 
 function serializeFolder(folder: { id: string; name: string; color: string; iconUrl?: string | null; parentId?: string | null; providerFolderId?: string | null; createdAt: Date; updatedAt: Date }) {
@@ -116,7 +116,7 @@ async function ensureProviderFolderIds(
 folderRouter.get('/', async (req: AuthRequest, res, next) => {
   try {
     const query = z.object({
-      parentId: z.string().nullable().optional().transform((v) => (v === '' ? null : v)),
+      parentId: z.string().nullable().optional().transform((v) => (v === '' ? null : v?.toLowerCase())),
       all: z.string().optional(),
     }).parse(req.query)
     const folders = await prisma.folder.findMany({
@@ -213,7 +213,7 @@ folderRouter.post('/', async (req: AuthRequest, res, next) => {
 // moves could each pass the cycle check and leave both folders unreachable.
 async function lockSubtree(tx: Prisma.TransactionClient, userId: string, rootId: string) {
   const folders = await tx.$queryRaw<Array<{ id: string; parentId: string | null }>>`
-    SELECT id, parent_id AS parentId FROM folders
+    SELECT id, parent_id AS "parentId" FROM folders
     WHERE user_id = ${userId} AND deleted_at IS NULL FOR UPDATE
   `
   const children = new Map<string, string[]>()
@@ -246,7 +246,7 @@ folderRouter.patch('/:id', async (req: AuthRequest, res, next) => {
     const updated = await prisma.$transaction(async (tx) => {
       if (body.parentId) {
         const subtree = await lockSubtree(tx, userId, folderRecord.id)
-        // MySQL compares UUIDs case-insensitively, while JS sets and the UI do not.
+        // Folder identifiers are normalized before resolving the parent.
         const parent = await tx.folder.findFirstOrThrow({
           where: { id: body.parentId, userId, deletedAt: null }, select: { id: true },
         })

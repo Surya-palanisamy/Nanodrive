@@ -10,7 +10,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-4f46e5" /></a>
   <img alt="Node.js 20+" src="https://img.shields.io/badge/node-20%2B-339933?logo=node.js&logoColor=white" />
-  <img alt="MySQL 8+" src="https://img.shields.io/badge/mysql-8%2B-4479A1?logo=mysql&logoColor=white" />
+  <img alt="PostgreSQL 16+" src="https://img.shields.io/badge/PostgreSQL-16%2B-4169E1?logo=postgresql&logoColor=white" />
   <img alt="Docker ready" src="https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white" />
 </p>
 
@@ -58,7 +58,7 @@ These screenshots show the application with sample accounts, files, and storage 
 
 **Files**
 - Upload files or entire folders (via **Choose Folder** or drag-and-drop) while keeping their nested subfolder structure, with a cancellable progress panel in the bottom-right corner.
-- Nested folders with custom colours and icons (stored in MySQL and mirrored inside Google Drive's `nanodrive` folder when connected).
+- Nested folders with custom colours and icons (stored in PostgreSQL and mirrored inside Google Drive's `nanodrive` folder when connected).
 - Header search with filters for type, account, size, and date.
 - **Starred**, **Recent**, **Archived**, and **Recycle Bin** views.
 - Preview images, videos, PDFs, and Office files. Download, rename, move, archive, and delete.
@@ -75,8 +75,12 @@ These screenshots show the application with sample accounts, files, and storage 
 **Accounts and admin**
 - Email/password sign-up (optional reCAPTCHA) or **Continue with Google**, which connects your first Drive automatically.
 - Google OAuth credentials can be set in **Settings**. No `.env` editing needed.
-- One-click updates from Settings (for PM2 setups). Database file backup/restore in Settings is for SQLite only (`501` on MySQL; use `mysqldump`/`mysql` for MySQL backups).
+- One-click updates from Settings (for PM2 setups). Database file backup/restore in Settings is for SQLite only (`501` on PostgreSQL; use `pg_dump` and `pg_restore` for PostgreSQL backups).
 - The first account is the **admin**. Only the admin sees and can use Google credentials, updates, and backup/restore. Set `ALLOW_REGISTRATION=false` to stop new sign-ups, and change roles with `npm run user:set-role -- <email> <admin|user>`. On an existing install, the oldest account becomes the admin when you update.
+
+## Upgrading from MySQL
+
+This version uses PostgreSQL and starts with an empty PostgreSQL database. The old MySQL volume is not imported automatically. Keep a verified MySQL backup and your original `TOKEN_ENCRYPTION_KEY` and `JWT_ACCESS_SECRET`. Moving existing data requires a separate migration that preserves IDs, relationships, encrypted credentials and timestamps. The previous MySQL migrations remain under `backend/prisma/mysql-legacy/` for reference. Do not point the PostgreSQL application at the old MySQL database.
 
 ## Quick start
 
@@ -84,30 +88,30 @@ Pick the option that suits you. Docker is the easiest.
 
 ### Option A: Docker (recommended)
 
-You only need Docker. MySQL is included.
+You only need Docker. PostgreSQL is included.
 
 ```bash
 git clone https://github.com/Surya-palanisamy/Nanodrive.git
 cd Nanodrive
 cp .env.docker.example .env      # Windows PowerShell: Copy-Item .env.docker.example .env
-# Edit .env and set unique MYSQL_ROOT_PASSWORD, MYSQL_PASSWORD, JWT_ACCESS_SECRET,
+# Edit .env and set unique POSTGRES_PASSWORD, JWT_ACCESS_SECRET,
 # and TOKEN_ENCRYPTION_KEY before starting. For example, run openssl rand -hex 32
 # separately for each secret and paste each result into .env.
-# Use URL-safe letters and numbers for MYSQL_PASSWORD.
+# Use URL-safe letters and numbers for POSTGRES_PASSWORD.
 docker compose up -d --build
 ```
 
 Then open **http://localhost:5173** and create an account. 🎉
 
 What happens behind the scenes:
-- The backend applies pending database migrations on startup. The named `mysql_data` volume persists across container restarts and `docker compose down`. Back up your database before updating.
+- The backend applies pending database migrations on startup. The named `postgres_data` volume persists across container restarts and `docker compose down`. Back up your database before updating.
 - If `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` are real values, the Google config is saved automatically. If they are blank, the app still starts and you can add them later in **Settings → Google Credentials**.
 
 | Service  | URL                                            |
 | -------- | ---------------------------------------------- |
 | Frontend | http://localhost:5173                          |
 | Backend  | http://localhost:4000                          |
-| MySQL    | internal to the Docker network (not published) |
+| PostgreSQL | internal to the Docker network (not published) |
 
 By default the frontend and backend ports only listen on `127.0.0.1`, so other machines on your network can't reach them. To expose them directly, set `BIND_ADDRESS=0.0.0.0` in `.env`. On a server, prefer keeping the default and putting an HTTPS reverse proxy in front.
 
@@ -116,7 +120,7 @@ By default the frontend and backend ports only listen on `127.0.0.1`, so other m
 
 ```bash
 docker compose ps                   # check service health
-docker compose logs -f backend      # backend logs (also: frontend, mysql)
+docker compose logs -f backend      # backend logs (also: frontend, postgres)
 docker compose up -d --build        # rebuild and restart after updating the code or build variables
 docker compose exec backend npm run seed:google-config   # re-save Google OAuth config from .env
 docker compose exec backend npm run drive:revoke-public -- --dry-run   # list Drive files older versions made publicly editable
@@ -130,7 +134,7 @@ docker compose exec backend npm run user:set-role -- you@example.com admin   # m
 
 ### Option B: Run locally (for development)
 
-You need **Node.js 20+**, **npm**, and **MySQL 8+** running on your machine.
+You need **Node.js 20+**, **npm**, and **PostgreSQL 16+** running on your machine.
 
 **1. Run the setup script.** It writes `backend/.env` and `frontend/.env` with secure random keys, installs dependencies, and generates the Prisma client.
 
@@ -144,7 +148,7 @@ bash ./setup.sh
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-Enter your MySQL URL when asked (default `mysql://root@localhost:3306/nanodrive`). You can leave the Google credentials empty for now.
+Enter your PostgreSQL URL when asked (default `postgresql://postgres:postgres@localhost:5432/nanodrive`). You can leave the Google credentials empty for now.
 
 **2. Create the tables and start both apps** in two terminals:
 
@@ -165,13 +169,13 @@ npm run dev          # http://localhost:5173
 ```bash
 cd backend && npm install
 cd ../frontend && npm install
-mysql -u root -e "CREATE DATABASE IF NOT EXISTS nanodrive;"
+createdb -U postgres nanodrive
 ```
 
 Create `backend/.env`:
 
 ```env
-DATABASE_URL="mysql://root@localhost:3306/nanodrive"
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/nanodrive"
 APP_PORT=4000
 FRONTEND_URL="http://localhost:5173"
 JWT_ACCESS_SECRET="change-this-jwt-secret-at-least-32-chars"
@@ -233,7 +237,7 @@ Google sign-in and Drive access need a free OAuth client from **Google Cloud Con
    - **In the app (easiest):** log in, open **Settings → Google Credentials**, paste the Client ID, Client Secret, and Redirect URI, then click **Save Configuration**.
    - **From the command line:** put `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in `backend/.env` and run `cd backend && npm run seed:google-config`. With Docker, use `docker compose exec backend npm run seed:google-config`.
 
-Either way, the credentials are encrypted and stored in MySQL as one global config. Google sign-in uses it too.
+Either way, the credentials are encrypted and stored in PostgreSQL as one global config. Google sign-in uses it too.
 
 </details>
 
@@ -244,7 +248,7 @@ Either way, the credentials are encrypted and stored in MySQL as one global conf
 
 | Variable | What it does |
 | --- | --- |
-| `DATABASE_URL` | MySQL connection string. |
+| `DATABASE_URL` | PostgreSQL connection string. |
 | `APP_PORT` | Backend port (default `4000`). |
 | `FRONTEND_URL` | The frontend's URL. CORS only allows this origin. |
 | `JWT_ACCESS_SECRET` | Secret for signing access tokens. At least 32 characters, random. |
@@ -295,14 +299,14 @@ Captcha only turns on when **both** `VITE_RECAPTCHA_SITE_KEY` and `RECAPTCHA_SEC
    - **Separate API subdomain** (frontend on `5173`, API on `4000`):
      - `VITE_API_URL=https://api.nanodrive.yourdomain.com`
      - `GOOGLE_REDIRECT_URI=https://api.nanodrive.yourdomain.com/connected-accounts/google/callback`
-   - Strong random values for `JWT_ACCESS_SECRET`, `TOKEN_ENCRYPTION_KEY`, `MYSQL_PASSWORD`, and `MYSQL_ROOT_PASSWORD`
+   - Strong random values for `JWT_ACCESS_SECRET`, `TOKEN_ENCRYPTION_KEY`, and `POSTGRES_PASSWORD`
    - Your `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (or leave blank and set them later in **Settings → Google Credentials**)
 3. **Start it:** `docker compose up -d --build`
 4. **Update Google Cloud Console:** add your frontend URL under *Authorized JavaScript origins* and your redirect URI under *Authorized redirect URIs*.
 
 Production tips:
 - Put the frontend and backend behind an HTTPS reverse proxy running on the host. Ports `4000` and `5173` listen on `127.0.0.1` only by default, so point the proxy at `http://127.0.0.1:5173` and `http://127.0.0.1:4000`. If you can't run a proxy on the host, set `BIND_ADDRESS=0.0.0.0` in `.env`.
-- Don't expose the MySQL port to the internet.
+- Don't expose the PostgreSQL port to the internet.
 - Rebuild the frontend whenever `VITE_API_URL` or `VITE_RECAPTCHA_SITE_KEY` changes.
 - Publish the OAuth consent screen when you're ready. Google may ask to verify public apps.
 
@@ -431,14 +435,14 @@ Vite bakes `VITE_API_URL` into the build. Rebuild the frontend, or with Docker r
 ## Security
 
 - Uploads stream through the backend straight to Google Drive or S3. **Nothing is stored on the server's disk.**
-- Google tokens and S3 credentials are encrypted in MySQL. App refresh tokens, API keys, preview tokens, and auth-handoff tokens are stored only as hashes.
+- Google tokens and S3 credentials are encrypted in PostgreSQL. App refresh tokens, API keys, preview tokens, and auth-handoff tokens are stored only as hashes.
 - CORS only allows `FRONTEND_URL`.
 - Never commit `.env` files or share `TOKEN_ENCRYPTION_KEY`, `JWT_ACCESS_SECRET`, `RECAPTCHA_SECRET_KEY`, OAuth client secrets, or raw share links you want to keep private.
 
 ## Project structure
 
 ```txt
-backend/    Express 5 + TypeScript API, Prisma (MySQL), Google Drive and S3 integrations
+backend/    Express 5 + TypeScript API, Prisma (PostgreSQL), Google Drive and S3 integrations
 frontend/   React 19 + Vite + Material UI + Tailwind CSS 4 app (installable PWA)
 docs/       README screenshots and diagrams
 ```
