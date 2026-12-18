@@ -1,4 +1,4 @@
-![NanoDrive cover](https://i.ibb.co.com/35BySv1C/image.png)
+![NanoDrive dashboard showing folders and files in the dark workspace](docs/screenshots/workspace.jpg)
 
 <h1 align="center">NanoDrive</h1>
 
@@ -15,13 +15,6 @@
   <a href="https://nanodrive.zenhosta.com"><img alt="Live preview" src="https://img.shields.io/badge/live-preview-6366f1" /></a>
 </p>
 
-<p align="center">
-  <a href="docs/media/nanodrive-trailer.mp4">
-    <img src="docs/media/nanodrive-trailer.gif" alt="NanoDrive trailer: storage meters merge into one 380 GB drive, then the real dashboard connects accounts, routes uploads and shares a file" width="100%" />
-  </a>
-  <br />
-  <sub>▶ 32-second trailer. Click it to open the full-quality MP4 (<code>docs/media/nanodrive-trailer.mp4</code>).</sub>
-</p>
 
 ---
 
@@ -42,32 +35,16 @@ Try the live preview at **[nanodrive.zenhosta.com](https://nanodrive.zenhosta.co
 
 ## Screenshots
 
-> The screenshots and trailer use made-up demo accounts and files.
+These screenshots show the application with sample accounts, files, and storage values.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/all-files.webp" alt="All Files page with folders and a file list" /><br /><sub><b>All Files</b>: folders with custom icons and colours, plus every file across your accounts.</sub></td>
-    <td width="50%"><img src="docs/screenshots/quota.webp" alt="Quota Tracker with total storage and upload routing" /><br /><sub><b>Quota Tracker</b>: combined storage and the upload routing order.</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/context-menu.webp" alt="Right-click menu on a file" /><br /><sub><b>Right-click menu</b>: preview, download, rename, move, share, invite.</sub></td>
-    <td><img src="docs/screenshots/public-file.webp" alt="Public shared file viewer" /><br /><sub><b>Public link</b>: anyone with the link can view or download the file.</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/all-files-dark.webp" alt="All Files page in dark mode" /><br /><sub><b>Dark mode</b>, one click from the header.</sub></td>
-    <td><img src="docs/screenshots/all-files-grid.webp" alt="All Files page in grid view" /><br /><sub><b>Grid view</b> for browsing visually.</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/shared.webp" alt="Shared page with invites" /><br /><sub><b>Shared</b>: what you shared, who accepted, and what was shared with you.</sub></td>
-    <td><img src="docs/screenshots/settings.webp" alt="Settings page with connected storage accounts" /><br /><sub><b>Settings</b>: connect Google Drive or S3 and manage the Google OAuth credentials.</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/api.webp" alt="API Management page" /><br /><sub><b>API Keys</b>: create keys and copy ready-made upload examples.</sub></td>
-    <td><img src="docs/screenshots/activity.webp" alt="Activity Log page" /><br /><sub><b>Activity Log</b>: a trail of uploads, shares, and changes.</sub></td>
+    <td width="50%"><img src="docs/screenshots/upload.jpg" alt="Upload dialog with file and folder selection" /><br /><sub>Upload files or folders and choose a destination.</sub></td>
+    <td width="50%"><img src="docs/screenshots/storage.jpg" alt="Quota tracker with storage totals and upload routing" /><br /><sub>Track connected storage and configure upload routing.</sub></td>
   </tr>
 </table>
 
-<p align="center"><img src="docs/screenshots/mobile.webp" alt="NanoDrive on a phone" width="280" /><br /><sub>It works on phones too, and can be installed as a PWA.</sub></p>
+<p align="center"><img src="docs/screenshots/mobile-workspace.jpg" alt="NanoDrive workspace on a phone" width="300" /><br /><sub>The workspace adapts to smaller screens.</sub></p>
 
 ## Features
 
@@ -461,12 +438,6 @@ docs/       README screenshots and trailer
 
 Build checks: `cd backend && npm run build` and `cd frontend && npm run build`. The frontend combines Material UI components and theming with Tailwind utilities for responsive layouts.
 
-## Star history
 
-[![Star History Chart](https://star-history.dera.page/svg?repos=Surya-palanisamy/Nanodrive&type=Date)](https://star-history.dera.page/#Surya-palanisamy/Nanodrive&type=Date)
-
-## License
-
-Copyright 2026 Zenhosta
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for details.
