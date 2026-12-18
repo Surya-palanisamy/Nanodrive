@@ -12,7 +12,6 @@
   <img alt="Node.js 20+" src="https://img.shields.io/badge/node-20%2B-339933?logo=node.js&logoColor=white" />
   <img alt="MySQL 8+" src="https://img.shields.io/badge/mysql-8%2B-4479A1?logo=mysql&logoColor=white" />
   <img alt="Docker ready" src="https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white" />
-  <a href="https://nanodrive.zenhosta.com"><img alt="Live preview" src="https://img.shields.io/badge/live-preview-6366f1" /></a>
 </p>
 
 
@@ -21,6 +20,10 @@
 ## Why NanoDrive?
 
 Every Google account comes with 15 GB of free storage. If you have a few accounts, you have plenty of space, but it's split up, and one account always fills up first.
+
+For example, four Google accounts with 15 GB each can provide up to 60 GB of combined capacity. Actual available space depends on each account's quota and existing usage. Google Drive quota is shared with Gmail and Google Photos.
+
+![Diagram showing four Google Drive accounts contributing up to 60 GB to NanoDrive](docs/diagrams/storage-pool.svg)
 
 NanoDrive joins them together. Connect your Google Drive accounts (and any S3-compatible bucket), and you get:
 
@@ -31,7 +34,6 @@ NanoDrive joins them together. Connect your Google Drive accounts (and any S3-co
 - 🔌 **An upload API.** Send files from scripts or CI with an API key.
 - 🏠 **Your own server.** Files stream straight through your backend to your storage. Nothing is written to the server's disk.
 
-Try the live preview at **[nanodrive.zenhosta.com](https://nanodrive.zenhosta.com)**.
 
 ## Screenshots
 
@@ -86,16 +88,19 @@ You only need Docker. MySQL is included.
 
 ```bash
 git clone https://github.com/Surya-palanisamy/Nanodrive.git
-cd nanodrive
+cd Nanodrive
 cp .env.docker.example .env      # Windows PowerShell: Copy-Item .env.docker.example .env
-# open .env and set JWT_ACCESS_SECRET and TOKEN_ENCRYPTION_KEY to long random strings
+# Edit .env and set unique MYSQL_ROOT_PASSWORD, MYSQL_PASSWORD, JWT_ACCESS_SECRET,
+# and TOKEN_ENCRYPTION_KEY before starting. For example, run openssl rand -hex 32
+# separately for each secret and paste each result into .env.
+# Use URL-safe letters and numbers for MYSQL_PASSWORD.
 docker compose up -d --build
 ```
 
 Then open **http://localhost:5173** and create an account. 🎉
 
 What happens behind the scenes:
-- The backend runs the database migrations on every start, so updating an existing install keeps your data.
+- The backend applies pending database migrations on startup. The named `mysql_data` volume persists across container restarts and `docker compose down`. Back up your database before updating.
 - If `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` are real values, the Google config is saved automatically. If they are blank, the app still starts and you can add them later in **Settings → Google Credentials**.
 
 | Service  | URL                                            |
@@ -110,12 +115,14 @@ By default the frontend and backend ports only listen on `127.0.0.1`, so other m
 <summary><b>Useful Docker commands</b></summary>
 
 ```bash
+docker compose ps                   # check service health
 docker compose logs -f backend      # backend logs (also: frontend, mysql)
+docker compose up -d --build        # rebuild and restart after updating the code or build variables
 docker compose exec backend npm run seed:google-config   # re-save Google OAuth config from .env
 docker compose exec backend npm run drive:revoke-public -- --dry-run   # list Drive files older versions made publicly editable
 docker compose exec backend npm run drive:revoke-public  # remove that public edit access (add -- --all to also remove view-only public links)
 docker compose down                 # stop
-docker compose down -v              # stop and delete the database volume
+docker compose down -v              # permanently delete the database volume and its data
 docker compose exec backend npm run user:set-role -- you@example.com admin   # make an account the admin
 ```
 
@@ -277,7 +284,7 @@ Captcha only turns on when **both** `VITE_RECAPTCHA_SITE_KEY` and `RECAPTCHA_SEC
 2. **Clone and configure:**
    ```bash
    git clone https://github.com/Surya-palanisamy/Nanodrive.git
-   cd nanodrive
+   cd Nanodrive
    cp .env.docker.example .env
    nano .env
    ```
@@ -433,7 +440,7 @@ Vite bakes `VITE_API_URL` into the build. Rebuild the frontend, or with Docker r
 ```txt
 backend/    Express 5 + TypeScript API, Prisma (MySQL), Google Drive and S3 integrations
 frontend/   React 19 + Vite + Material UI + Tailwind CSS 4 app (installable PWA)
-docs/       README screenshots and trailer
+docs/       README screenshots and diagrams
 ```
 
 Build checks: `cd backend && npm run build` and `cd frontend && npm run build`. The frontend combines Material UI components and theming with Tailwind utilities for responsive layouts.
