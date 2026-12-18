@@ -108,7 +108,7 @@ Pick the option that suits you. Docker is the easiest.
 You only need Docker. MySQL is included.
 
 ```bash
-git clone https://github.com/zenhosta/nanodrive.git
+git clone https://github.com/Surya-palanisamy/Nanodrive.git
 cd nanodrive
 cp .env.docker.example .env      # Windows PowerShell: Copy-Item .env.docker.example .env
 # open .env and set JWT_ACCESS_SECRET and TOKEN_ENCRYPTION_KEY to long random strings
@@ -243,7 +243,7 @@ Google sign-in and Drive access need a free OAuth client from **Google Cloud Con
    - While the app is in **Testing**, add every Google account you'll use under **Test users**.
 4. **Create the OAuth client**: *APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application*.
    - Authorized JavaScript origin: `http://localhost:5173`
-   - Authorized redirect URI: `http://localhost:5173/api/connected-accounts/google/callback` (when using `/api` proxy in Docker or Vite dev, or `http://localhost:4000/connected-accounts/google/callback` if hitting the backend directly)
+   - Authorized redirect URI: `http://localhost:5173/api/connected-accounts/google/callback` (works with the Docker and Vite `/api` proxies), or `http://localhost:4000/connected-accounts/google/callback` when hitting the backend directly. The Docker nginx config also proxies the root path `/connected-accounts/google/callback`; use the exact URI configured in Google Cloud.
    - Copy the **Client ID** and **Client Secret**.
 5. **Give the credentials to NanoDrive.** Either way works:
    - **In the app (easiest):** log in, open **Settings → Google Credentials**, paste the Client ID, Client Secret, and Redirect URI, then click **Save Configuration**.
@@ -299,7 +299,7 @@ Captcha only turns on when **both** `VITE_RECAPTCHA_SITE_KEY` and `RECAPTCHA_SEC
    ```
 2. **Clone and configure:**
    ```bash
-   git clone https://github.com/zenhosta/nanodrive.git
+   git clone https://github.com/Surya-palanisamy/Nanodrive.git
    cd nanodrive
    cp .env.docker.example .env
    nano .env
@@ -307,7 +307,7 @@ Captcha only turns on when **both** `VITE_RECAPTCHA_SITE_KEY` and `RECAPTCHA_SEC
    - `FRONTEND_URL`: your public frontend URL, e.g. `https://nanodrive.yourdomain.com`
    - **Single-domain reverse proxy** (pointing at `127.0.0.1:5173` — nginx proxies `/api` to the backend):
      - `VITE_API_URL=/api`
-     - `GOOGLE_REDIRECT_URI=https://nanodrive.yourdomain.com/api/connected-accounts/google/callback`
+     - `GOOGLE_REDIRECT_URI=https://nanodrive.yourdomain.com/connected-accounts/google/callback`
    - **Separate API subdomain** (frontend on `5173`, API on `4000`):
      - `VITE_API_URL=https://api.nanodrive.yourdomain.com`
      - `GOOGLE_REDIRECT_URI=https://api.nanodrive.yourdomain.com/connected-accounts/google/callback`
@@ -347,13 +347,12 @@ npm run build            # serve frontend/dist with any static web server
 
 On a VPS where the backend runs under PM2, **Settings** has an update button and a live log viewer. When you press it, the backend runs `update.sh` from the project root. If that file doesn't exist, it falls back to `git pull`.
 
-A typical `update.sh` does the same as these manual commands:
+Run these commands from the project root. Back up the database before updating; `git pull --ff-only` will stop rather than overwrite local changes:
 
 ```bash
-git reset --hard
-git pull origin main
-cd backend && npm install && npx prisma generate && npm run build && npx prisma migrate deploy
-cd ../frontend && npm install && npm run build
+git pull --ff-only origin main
+cd backend && npm ci && npx prisma generate && npm run build && npm run db:migrate:deploy
+cd ../frontend && npm ci && npm run build
 pm2 restart nanodrive-backend
 ```
 
@@ -456,15 +455,15 @@ Vite bakes `VITE_API_URL` into the build. Rebuild the frontend, or with Docker r
 
 ```txt
 backend/    Express 5 + TypeScript API, Prisma (MySQL), Google Drive and S3 integrations
-frontend/   React 19 + Vite + Tailwind CSS 4 app (installable PWA)
+frontend/   React 19 + Vite + Material UI + Tailwind CSS 4 app (installable PWA)
 docs/       README screenshots and trailer
 ```
 
-Build checks: `cd backend && npm run build` and `cd frontend && npm run build`.
+Build checks: `cd backend && npm run build` and `cd frontend && npm run build`. The frontend combines Material UI components and theming with Tailwind utilities for responsive layouts.
 
 ## Star history
 
-[![Star History Chart](https://star-history.dera.page/svg?repos=zenhosta/nanodrive&type=Date)](https://star-history.dera.page/#zenhosta/nanodrive&type=Date)
+[![Star History Chart](https://star-history.dera.page/svg?repos=Surya-palanisamy/Nanodrive&type=Date)](https://star-history.dera.page/#Surya-palanisamy/Nanodrive&type=Date)
 
 ## License
 

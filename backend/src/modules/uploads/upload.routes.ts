@@ -199,21 +199,21 @@ export async function handleUpload(req: AuthRequest, res: Response, next: NextFu
 
     const parseBatchMeta = (value: string): UploadMeta[] => batchMetaSchema.parse(JSON.parse(value))
 
-    const metaForFile = (fieldName: string, info: { filename: string; mimeType: string }) => {
+    const metaForFile = (fieldName: string, info: { filename?: string; mimeType: string }) => {
       if (batchMeta) return batchMeta.find((item) => item.fieldName === fieldName)
       const sizeBytes = fields.sizeBytes
       if (!sizeBytes) return null
-      return { fieldName, sizeBytes, fileName: fields.fileName || info.filename, mimeType: fields.mimeType || info.mimeType || 'application/octet-stream', folderId: fields.folderId }
+      return { fieldName, sizeBytes, fileName: fields.fileName || info.filename || 'upload', mimeType: fields.mimeType || info.mimeType || 'application/octet-stream', folderId: fields.folderId }
     }
 
     const uploadOne = async (
       fieldName: string,
       fileStream: NodeJS.ReadableStream,
-      info: { filename: string; mimeType: string },
+      info: { filename?: string; mimeType: string },
       getStreamError: () => Error | null,
     ) => {
       const meta = metaForFile(fieldName, info)
-      const fileName = meta?.fileName || info.filename
+      const fileName = meta?.fileName || info.filename || 'upload'
       let sessionId: string | null = null
       let s3FileId: string | null = null
       let s3ObjectKey: string | null = null

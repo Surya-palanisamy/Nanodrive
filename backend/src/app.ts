@@ -20,7 +20,12 @@ export const app = express()
 app.set('trust proxy', 'loopback, linklocal, uniquelocal')
 
 app.use(cors({ origin: env.FRONTEND_URL }))
-app.use(express.json({ limit: '1mb' }))
+const jsonParser = express.json({ limit: '1mb' })
+app.use((req, res, next) => {
+  // Resumable upload chunks are arbitrary file bytes, even when the file is JSON.
+  if (req.method === 'PUT' && req.path.startsWith('/uploads/resumable/chunk/')) return next()
+  return jsonParser(req, res, next)
+})
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }))
 app.use('/api', publicApiRouter)
