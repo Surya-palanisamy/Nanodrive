@@ -10,14 +10,12 @@ import {
   History,
   LogOut,
   Menu,
-  Moon,
   MoreVertical,
   Search,
   Settings,
   Share2,
   SlidersHorizontal,
   Star,
-  Sun,
   Trash2,
   X,
   ShieldCheck,
@@ -306,12 +304,6 @@ export function DriveLayout() {
   const [, setHeaderActions] = useState<ReactNode>(null)
   const { uploadProgress, retryFailedUpload, cancelUpload } = useUpload()
   const [uploadProgressCollapsed, setUploadProgressCollapsed] = useState(false)
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = localStorage.getItem('nanodrive:theme')
-    if (saved === 'light' || saved === 'dark') return saved
-    return 'dark'
-  })
-
   // Advanced search states
   const [accounts, setAccounts] = useState<ConnectedAccount[]>([])
   const filterRef = useRef<HTMLDivElement>(null)
@@ -335,22 +327,6 @@ export function DriveLayout() {
     const raw = searchParams.get('endDate')
     return localDate(raw)
   })
-
-  useEffect(() => {
-    const root = document.documentElement
-    if (theme === 'dark') {
-      root.classList.add('dark')
-      root.classList.remove('light')
-    } else {
-      root.classList.add('light')
-      root.classList.remove('dark')
-    }
-    localStorage.setItem('nanodrive:theme', theme)
-  }, [theme])
-
-  function toggleTheme() {
-    setTheme((t) => (t === 'light' ? 'dark' : 'light'))
-  }
 
   async function loadSidebarStats() {
     await Promise.all([
@@ -535,9 +511,6 @@ export function DriveLayout() {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" size="icon" aria-label="Toggle theme" onClick={toggleTheme}>
-                  {theme === 'light' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
-                </Button>
                 <div ref={mobileInfoRef} className="relative shrink-0">
                   <Button variant="outline" size="icon" className="relative" aria-label="System info" aria-expanded={infoOpen} onClick={() => setInfoOpen(!infoOpen)}>
                     <Cloud className="h-5 w-5" />
@@ -616,9 +589,6 @@ export function DriveLayout() {
               )}
             </div>
              <div ref={desktopInfoRef} className="relative hidden flex-wrap gap-2 lg:flex shrink-0">
-              <Button variant="outline" size="icon" aria-label="Toggle theme" onClick={toggleTheme}>
-                {theme === 'light' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
-              </Button>
               <Button variant="outline" size="icon" className="relative" aria-label="System info" aria-expanded={infoOpen} onClick={() => setInfoOpen(!infoOpen)}>
                 <Cloud className="h-5 w-5" />
 

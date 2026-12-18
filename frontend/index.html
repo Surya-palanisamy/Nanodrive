@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11,19 +11,7 @@
     <meta name="theme-color" content="#2563eb" />
     <meta name="description" content="Google Drive storage gateway for files, folders, sharing, and quota tracking." />
     <title>NanoDrive Dashboard</title>
-    <script>
-      (function() {
-        const saved = localStorage.getItem('nanodrive:theme');
-        const theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
-        if (theme === 'dark') {
-          document.documentElement.classList.add('dark');
-          document.documentElement.classList.remove('light');
-        } else {
-          document.documentElement.classList.add('light');
-          document.documentElement.classList.remove('dark');
-        }
-      })();
-    </script>
+
   </head>
   <body>
     <div id="root"></div>
