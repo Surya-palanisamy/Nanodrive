@@ -132,6 +132,12 @@ docker compose exec backend npm run user:set-role -- you@example.com admin   # m
 
 </details>
 
+### Deploy the backend on Render
+
+The root `Dockerfile` builds the backend from the repository root. Create a Render web service using Docker with the root directory left blank and Dockerfile path `./Dockerfile`. Set `DATABASE_URL` to your Render PostgreSQL connection string, `FRONTEND_URL` to your frontend origin, and set `JWT_ACCESS_SECRET` and `TOKEN_ENCRYPTION_KEY` to different long random values. Set the health check path to `/health`. Render's `PORT` is used automatically when `APP_PORT` is unset. The container applies PostgreSQL migrations before starting.
+
+The frontend still needs to be hosted separately. Build `frontend/` with `VITE_API_URL` set to your backend URL and configure the host to serve `index.html` for client-side routes. Rebuild the frontend when `VITE_API_URL` changes. Set Google OAuth origins and callback URLs to match the deployed frontend and backend.
+
 ### Option B: Run locally (for development)
 
 You need **Node.js 20+**, **npm**, and **PostgreSQL 16+** running on your machine.
