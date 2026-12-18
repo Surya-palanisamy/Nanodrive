@@ -26,6 +26,7 @@ import {
   Upload
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingIndicator } from '@/components/ui/LoadingIndicator'
 import { BrandLogo } from '@/components/drive/BrandLogo'
 import { Input } from '@/components/ui/input'
 import { apiFetch, formatBytes } from '@/lib/api'
@@ -160,7 +161,7 @@ function Sidebar({ onNavigate, user, storage, onLogout }: { onNavigate?: () => v
         <div><span className="text-2xl font-extrabold tracking-tight">NanoDrive</span><p className="text-xs text-slate-500">Self-hosted cloud</p></div>
       </div>
 
-      <div ref={profileMenuRef} className="profile-control relative my-6 flex items-center gap-3 py-2">
+      <div ref={profileMenuRef} className="profile-control relative order-2 mt-4 flex items-center gap-3 border-t border-[var(--card-border)] pt-4">
         {!profileImageUrl || avatarError ? (
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white shadow-sm border border-blue-400/20">
             {(user?.name ?? user?.email ?? 'U').trim().charAt(0).toUpperCase()}
@@ -188,7 +189,7 @@ function Sidebar({ onNavigate, user, storage, onLogout }: { onNavigate?: () => v
         </button>
 
         {profileMenuOpen ? (
-          <div className="popover-surface absolute right-0 top-full z-50 mt-2 w-52 overflow-hidden rounded-2xl p-1.5 shadow-2xl shadow-slate-950/40">
+          <div className="popover-surface absolute bottom-full right-0 z-50 mb-2 w-52 overflow-hidden rounded-2xl p-1.5 shadow-2xl shadow-slate-950/40">
             <div className="border-b border-slate-200/70 px-2.5 py-2 mb-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="truncate text-xs font-extrabold text-slate-950">{user?.name ?? 'User'}</p>
@@ -596,7 +597,7 @@ export function DriveLayout() {
               {infoOpen ? <SystemInfoDropdown storage={storage} /> : null}
             </div>
           </header>
-          <Suspense fallback={<p role="status" className="py-8">Loading…</p>}>
+          <Suspense fallback={<LoadingIndicator label="Loading workspace" />}>
             <Outlet context={{ setHeaderActions, accounts } satisfies DriveLayoutContext} />
           </Suspense>
         </section>

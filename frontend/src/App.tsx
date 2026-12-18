@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { LoadingIndicator } from '@/components/ui/LoadingIndicator'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { UploadProvider } from '@/context/UploadContext'
@@ -24,7 +25,7 @@ const ActivityLogPage = lazy(() => import('@/pages/ActivityLogPage').then(module
 function App() {
   return (
     <UploadProvider>
-      <Suspense fallback={<p role="status" className="p-6">Loading NanoDrive…</p>}>
+      <Suspense fallback={<LoadingIndicator label="Loading NanoDrive" fullPage />}>
       <Routes>
       <Route path="login" element={<LoginPage />} />
       <Route path="register" element={<RegisterPage />} />

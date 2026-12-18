@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent, type Input
 import { useSearchParams } from 'react-router-dom'
 import { Archive, CheckCircle, ClipboardPaste, Download, FolderInput, FolderPlus, LayoutGrid, List, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingIndicator } from '@/components/ui/LoadingIndicator'
 import { DummyModal } from '@/components/drive/DummyModal'
 import { EmptyAreaContextMenu } from '@/components/drive/EmptyAreaContextMenu'
 import { FileContextMenu } from '@/components/drive/FileContextMenu'
@@ -818,7 +819,7 @@ export function AllFilesPage() {
           <div className="view-picker"><Button variant={fileViewMode === 'grid' ? 'soft' : 'outline'} size="icon" aria-label="Show files as grid" aria-pressed={fileViewMode === 'grid'} onClick={() => changeFileViewMode('grid')}><LayoutGrid className="h-5 w-5" /></Button><Button variant={fileViewMode === 'list' ? 'soft' : 'outline'} size="icon" aria-label="Show files as list" aria-pressed={fileViewMode === 'list'} onClick={() => changeFileViewMode('list')}><List className="h-5 w-5" /></Button></div></div>
       </div>
       {cutFolder ? <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-700"><ClipboardPaste className="mr-2 inline h-4 w-4" />Cut folder: {cutFolder.name}. Press Ctrl+V or right-click empty area to paste here.</p> : null}
-      {listing ? <p role="status" className="py-8 text-slate-500">Loading files…</p> : failed ? (
+      {listing ? <LoadingIndicator label="Loading files" /> : failed ? (
         <Button className="mt-4" onClick={() => {
           setListing(true)
           setMessage('')
@@ -852,18 +853,17 @@ export function AllFilesPage() {
       <FolderContextMenu x={folderContextMenu.x} y={folderContextMenu.y} folder={folderContextMenu.folder} onClose={() => setFolderContextMenu({ x: 0, y: 0, folder: null })} onCut={() => cutSelectedFolder(activeFolderForMenu)} onRename={() => { setFolderRenameValue(activeFolderForMenu?.name ?? ''); setFolderRenameColor(normalizeFolderColor(activeFolderForMenu?.color)); setFolderRenameIconUrl(activeFolderForMenu?.iconUrl ?? defaultFolderIconUrl); setFolderRenameOpen(true); setFolderContextMenu({ x: 0, y: 0, folder: null }) }} onInvite={inviteToFolder} onCopyLink={copyFolderLink} onDelete={() => { setFolderDeleteOpen(true); setFolderContextMenu({ x: 0, y: 0, folder: null }) }} />
       <FileDetailsDrawer open={detailOpen} file={activeFile} onClose={() => setDetailOpen(false)} />
 
-      <DummyModal open={uploadOpen} title="Upload Files or Folder" description="Choose or drop files or a folder to stream uploads while keeping subfolder structure." onClose={cancelUploadDialog}>
+      <DummyModal open={uploadOpen} title="Upload Files or Folder" description="Add files to your workspace. Folder structure stays intact." className="upload-dialog" onClose={cancelUploadDialog}>
         <form onSubmit={uploadFile} className="grid gap-4">
           <div
             onDragEnter={handleUploadDrag}
             onDragOver={handleUploadDrag}
             onDragLeave={handleUploadDrag}
             onDrop={handleUploadDrag}
-            className={isUploadDragging ? 'grid gap-3 rounded-2xl border-2 border-dashed border-blue-500 bg-blue-50 p-4 text-center transition sm:p-6' : 'grid gap-3 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 p-4 text-center transition hover:border-blue-300 hover:bg-blue-50/50 sm:p-6'}
+            className={isUploadDragging ? 'upload-dropzone upload-dropzone-active' : 'upload-dropzone'}
           >
-            <Upload className={isUploadDragging ? 'mx-auto h-8 w-8 text-blue-600' : 'mx-auto h-8 w-8 text-slate-500'} />
-            <span className="text-sm font-extrabold text-slate-950">Drop files or a folder here</span>
-            <span className="text-xs text-slate-500">Subfolder hierarchy is created automatically during upload.</span>
+            <div className="upload-dropzone-icon"><Upload aria-hidden="true" className="size-6" /></div>
+            <div><p className="upload-dropzone-title">Drop files or folders here</p><p className="upload-dropzone-hint">Or choose items from your device</p></div>
             <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
               <Button type="button" size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}>
                 <Upload className="h-3.5 w-3.5" />Choose Files
@@ -883,13 +883,13 @@ export function AllFilesPage() {
             />
           </div>
           <label className="grid gap-2 text-sm font-semibold">
-            Target Storage Account
+            Storage account
             <select
               className="h-11 rounded-xl border border-slate-200 px-3 text-sm bg-white"
               value={selectedTargetAccountId}
               onChange={(event) => setSelectedTargetAccountId(event.target.value)}
             >
-              <option value="">Automatic (Default)</option>
+              <option value="">Automatic selection</option>
               {connectedAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.email || account.displayName || account.id} ({account.provider === 's3' ? 'S3' : 'Google Drive'})
@@ -897,7 +897,7 @@ export function AllFilesPage() {
               ))}
             </select>
           </label>
-          {activeFolder ? <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Uploading to: <b>{activeFolder.name}</b></p> : <label className="grid gap-2 text-sm font-semibold">Virtual Folder<select className="h-11 rounded-xl border border-slate-200 px-3 text-sm bg-white" value={uploadFolderId} onChange={(event) => setUploadFolderId(event.target.value)}><option value="">No folder</option>{allFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>}
+          {activeFolder ? <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Uploading to: <b>{activeFolder.name}</b></p> : <label className="grid gap-2 text-sm font-semibold">Destination folder<select className="h-11 rounded-xl border border-slate-200 px-3 text-sm bg-white" value={uploadFolderId} onChange={(event) => setUploadFolderId(event.target.value)}><option value="">All Files</option>{allFolders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>}
           {selectedFiles.length > 0 || selectedFolderPaths.length > 0 ? (
             <div className="grid max-h-56 gap-2 overflow-y-auto rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
               <div className="flex items-center justify-between gap-3">
@@ -995,7 +995,7 @@ export function AllFilesPage() {
       </DummyModal>
       <DummyModal open={previewOpen} title="File Preview" description={activeFile?.name ?? ''} onClose={closePreview} className="overflow-hidden sm:max-w-[95vw] xl:max-w-[1400px]">
         <div className="flex h-[72dvh] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:h-[80vh]">
-          {previewLoading ? <div className="p-6 text-center text-sm font-semibold text-slate-500">Loading preview...</div> : null}
+          {previewLoading ? <LoadingIndicator label="Loading preview" /> : null}
           {previewError ? <div className="p-6 text-center text-sm text-red-600">{previewError}</div> : null}
           {!previewLoading && !previewError && activePreviewKind === 'image' && previewUrl ? <img src={previewUrl} alt={activeFile?.name ?? 'File preview'} className="max-h-full max-w-full object-contain" onError={() => setPreviewError('Failed to load preview.')} /> : null}
           {!previewLoading && !previewError && activePreviewKind === 'video' && previewUrl ? <div className="shared-video-shell"><video ref={previewVideoRef} controls playsInline preload="metadata" onError={() => setPreviewError('Failed to load preview.')}><source src={previewUrl} type={activeFile?.mimeType} /></video></div> : null}
