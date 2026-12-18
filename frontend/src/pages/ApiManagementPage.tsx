@@ -84,7 +84,7 @@ await fetch('${apiEndpoint}', {
   const usedKeys = apiKeys.filter((apiKey) => apiKey.lastUsedAt).length
 
   return (
-    <>
+    <div className="api-page">
       <PageHeader title="API Management" description="Create API keys, copy examples, and upload files from external apps." actions={<Button className="col-span-2 w-full sm:w-auto" onClick={() => setCreateOpen(true)}><KeyRound className="h-4 w-4" />Create API Key</Button>} />
       {message ? <p className="mt-5 rounded-xl bg-blue-50 p-3 text-sm text-blue-700">{message}</p> : null}
       {secret ? <Card className="mt-5 min-w-0 overflow-hidden border-blue-200 bg-blue-50 p-0"><div className="grid min-w-0 gap-4 p-4 sm:p-5"><div className="flex min-w-0 items-start gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white"><ShieldCheck className="h-5 w-5" /></div><div className="min-w-0"><p className="font-extrabold text-blue-950">Copy your API key now</p><p className="mt-1 text-sm text-blue-700">This secret is shown once. Store it securely before closing this page.</p></div></div><div className="grid min-w-0 gap-2 lg:grid-cols-[minmax(0,1fr)_auto]"><code className="block min-w-0 max-w-full overflow-x-auto rounded-xl bg-white p-3 text-xs font-semibold text-slate-950 sm:text-sm">{secret}</code><Button className="w-full lg:w-auto" type="button" onClick={() => copy(secret)}><Clipboard className="h-4 w-4" />Copy key</Button></div></div></Card> : null}
@@ -106,13 +106,13 @@ await fetch('${apiEndpoint}', {
           </div>
         </Card>
 
-        <Card className="min-w-0 p-4 sm:p-5">
+        <Card className="api-docs min-w-0 p-4 sm:p-5">
           <div><h2 className="text-lg font-extrabold">Upload API Docs</h2><p className="mt-1 text-sm text-slate-500">Multipart upload uses the same storage routing as dashboard uploads.</p></div>
           <div className="mt-4 grid gap-4 text-sm text-slate-600">
-            <div className="min-w-0"><div className="mb-2 flex items-center justify-between gap-3"><p className="font-bold text-slate-950">Endpoint</p><Button variant="outline" size="sm" onClick={() => copy(apiEndpoint)}><Clipboard className="h-4 w-4" />Copy</Button></div><code className="block min-w-0 max-w-full overflow-x-auto rounded-xl bg-slate-100 p-3 text-xs text-slate-950 sm:text-sm">POST {apiEndpoint}</code></div>
-            <div className="min-w-0"><p className="font-bold text-slate-950">Auth Header</p><code className="mt-2 block min-w-0 max-w-full overflow-x-auto rounded-xl bg-slate-100 p-3 text-xs text-slate-950 sm:text-sm">Authorization: Bearer 9d_live_xxx</code></div>
-            <div className="min-w-0"><div className="mb-2 flex items-center justify-between gap-3"><p className="font-bold text-slate-950">cURL</p><Button variant="outline" size="sm" onClick={() => copy(curlExample)}><Clipboard className="h-4 w-4" />Copy</Button></div><pre className="max-h-72 max-w-full overflow-auto rounded-xl bg-slate-950 p-3 text-xs leading-relaxed text-white">{curlExample}</pre></div>
-            <div className="min-w-0"><div className="mb-2 flex items-center justify-between gap-3"><p className="font-bold text-slate-950">JavaScript</p><Button variant="outline" size="sm" onClick={() => copy(jsExample)}><Clipboard className="h-4 w-4" />Copy</Button></div><pre className="max-h-72 max-w-full overflow-auto rounded-xl bg-slate-950 p-3 text-xs leading-relaxed text-white">{jsExample}</pre></div>
+            <div className="min-w-0"><div className="mb-2 flex items-center justify-between gap-3"><p className="font-bold text-slate-950">Endpoint</p><Button variant="outline" size="sm" onClick={() => copy(apiEndpoint)}><Clipboard className="h-4 w-4" />Copy</Button></div><code className="block min-w-0 max-w-full overflow-x-auto rounded-xl api-code-inline p-3 text-xs text-slate-950 sm:text-sm">POST {apiEndpoint}</code></div>
+            <div className="min-w-0"><p className="font-bold text-slate-950">Auth Header</p><code className="mt-2 block min-w-0 max-w-full overflow-x-auto rounded-xl api-code-inline p-3 text-xs text-slate-950 sm:text-sm">Authorization: Bearer 9d_live_xxx</code></div>
+            <div className="min-w-0"><div className="mb-2 flex items-center justify-between gap-3"><p className="font-bold text-slate-950">cURL</p><Button variant="outline" size="sm" onClick={() => copy(curlExample)}><Clipboard className="h-4 w-4" />Copy</Button></div><pre className="max-h-72 max-w-full overflow-auto rounded-xl api-code-block p-4 text-xs leading-relaxed text-white">{curlExample}</pre></div>
+            <div className="min-w-0"><div className="mb-2 flex items-center justify-between gap-3"><p className="font-bold text-slate-950">JavaScript</p><Button variant="outline" size="sm" onClick={() => copy(jsExample)}><Clipboard className="h-4 w-4" />Copy</Button></div><pre className="max-h-72 max-w-full overflow-auto rounded-xl api-code-block p-4 text-xs leading-relaxed text-white">{jsExample}</pre></div>
           </div>
         </Card>
       </div>
@@ -123,6 +123,6 @@ await fetch('${apiEndpoint}', {
           <div className="grid gap-3 sm:flex sm:justify-end"><Button variant="outline" type="button" onClick={() => setCreateOpen(false)} disabled={loading}>Cancel</Button><Button type="submit" disabled={loading}>{loading ? 'Creating...' : 'Create Key'}</Button></div>
         </form>
       </DummyModal>
-    </>
+    </div>
   )
 }

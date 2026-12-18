@@ -19,7 +19,6 @@ import {
   Trash2,
   X,
   ShieldCheck,
-  HardDrive,
   Info,
   CheckCircle,
   ChevronDown,
@@ -56,60 +55,28 @@ type StorageSummary = {
 }
 
 function SystemInfoDropdown({ storage }: { storage: StorageSummary | null }) {
-  const activeGoogle = storage?.accounts?.filter((a) => a.provider === 'google_drive' && a.status === 'connected') ?? []
-  const activeS3 = storage?.accounts?.filter((a) => a.provider === 's3' && a.status === 'connected') ?? []
+  const accounts = storage?.accounts ?? []
+  const googleAccounts = accounts.filter(account => account.provider === 'google_drive' && account.status === 'connected')
+  const s3Accounts = accounts.filter(account => account.provider === 's3' && account.status === 'connected')
 
   return (
-    <div className="popover-surface absolute right-0 top-12 z-50 w-[min(calc(100vw-2rem),22rem)] overflow-hidden rounded-2xl shadow-2xl shadow-slate-950/30">
-      <div className="border-b border-slate-200 px-4 py-3 bg-slate-50/50">
-        <p className="text-sm font-extrabold text-slate-950">Workspace Status & Info</p>
-        <p className="text-xs text-slate-500">Overview of your connections & guidelines</p>
+    <div className="status-panel popover-surface absolute right-0 top-12 z-50 w-[min(calc(100vw-2rem),22rem)] overflow-hidden rounded-2xl shadow-2xl">
+      <div className="status-panel-heading">
+        <div className="status-panel-icon"><ShieldCheck className="size-5" /></div>
+        <div><h2>Workspace status</h2><p>Your connected storage</p></div>
       </div>
-      <div className="max-h-96 overflow-y-auto p-4 space-y-4">
-        {/* Connection status */}
-        <div>
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-emerald-500" /> Connection Status</h4>
-          <div className="mt-2 space-y-2">
-            <div className="flex items-center justify-between text-xs rounded-xl bg-slate-50 p-2.5 border border-slate-200/70">
-              <span className="font-semibold text-slate-700">Google Drive accounts</span>
-              <span className={activeGoogle.length > 0 ? "text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full font-bold border border-emerald-500/25" : "text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full font-bold border border-amber-500/25"}>
-                {activeGoogle.length} Connected
-              </span>
-            </div>
-            {activeGoogle.map((acc) => (
-              <p key={acc.id} className="text-[11px] text-slate-500 truncate px-2.5">— {acc.email}</p>
-            ))}
-            <div className="flex items-center justify-between text-xs rounded-xl bg-slate-50 p-2.5 border border-slate-200/70">
-              <span className="font-semibold text-slate-700">S3 Storage buckets</span>
-              <span className={activeS3.length > 0 ? "text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full font-bold border border-emerald-500/25" : "text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full font-bold border border-slate-200"}>
-                {activeS3.length} Connected
-              </span>
-            </div>
-            {activeS3.map((acc) => (
-              <p key={acc.id} className="text-[11px] text-slate-500 truncate px-2.5">— {acc.email}</p>
-            ))}
+      <div className="status-panel-content">
+        <p className="status-panel-label">CONNECTIONS</p>
+        {[["Google Drive", googleAccounts], ["S3 storage", s3Accounts]].map(([label, connected]) => {
+          const items = connected as typeof accounts
+          return <div className="status-provider" key={label as string}>
+            <div className="flex items-center justify-between gap-3"><span className="font-semibold">{label as string}</span><span className={items.length ? 'status-badge connected' : 'status-badge'}>{items.length} connected</span></div>
+            {items.map(account => <p className="status-account" key={account.id} title={account.email}>{account.email}</p>)}
           </div>
-        </div>
-
-        {/* Database & engine status */}
-        <div>
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5"><HardDrive className="h-3.5 w-3.5 text-blue-500" /> Storage Engine</h4>
-          <div className="mt-2 text-xs text-slate-600 space-y-1 bg-slate-50 p-2.5 rounded-xl border border-slate-200/70">
-            <p>• <b>DB Type:</b> MySQL (Prisma)</p>
-            <p>• <b>Upload Folder:</b> Google Drive <code>nanodrive/</code> & S3</p>
-
-          </div>
-        </div>
-
-        {/* Tips & Guides */}
-        <div>
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5"><Info className="h-3.5 w-3.5 text-indigo-500" /> Usage Tips</h4>
-          <ul className="mt-2 text-[11px] text-slate-500 list-disc list-inside space-y-1 pl-1">
-            <li>Folders are tracked in MySQL and mirror to Google Drive when connected.</li>
-            <li>Files stream straight to your connected Google Drive or S3 storage.</li>
-            <li>Use the Sync button in All Files to pull changes made directly on Drive.</li>
-          </ul>
-        </div>
+        })}
+        {storage === null && <p className="text-sm text-slate-500" role="status">Storage status unavailable</p>}
+        <div className="status-help"><Info className="size-4 shrink-0" /><p>Manage connections and sync storage in Settings.</p></div>
+        <NavLink to="/settings" className="status-settings">Open settings <span aria-hidden="true">→</span></NavLink>
       </div>
     </div>
   )
