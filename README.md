@@ -438,12 +438,6 @@ docs/       README screenshots and trailer
 
 Build checks: `cd backend && npm run build` and `cd frontend && npm run build`. The frontend combines Material UI components and theming with Tailwind utilities for responsive layouts.
 
-## Star history
 
-[![Star History Chart](https://star-history.dera.page/svg?repos=Surya-palanisamy/Nanodrive&type=Date)](https://star-history.dera.page/#Surya-palanisamy/Nanodrive&type=Date)
-
-## License
-
-Copyright 2026 Zenhosta
 
 Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for details.
