@@ -56,12 +56,6 @@ type StorageSummary = {
   accounts?: Array<{ id: string; provider: string; email: string; status: string }>
 }
 
-type StorageBreakdown = {
-  photo: string
-  video: string
-  document: string
-}
-
 function SystemInfoDropdown({ storage }: { storage: StorageSummary | null }) {
   const activeGoogle = storage?.accounts?.filter((a) => a.provider === 'google_drive' && a.status === 'connected') ?? []
   const activeS3 = storage?.accounts?.filter((a) => a.provider === 's3' && a.status === 'connected') ?? []
@@ -122,7 +116,7 @@ function SystemInfoDropdown({ storage }: { storage: StorageSummary | null }) {
   )
 }
 
-function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigate?: () => void; user: AuthUser | null; storage: StorageSummary | null; breakdown: StorageBreakdown; onLogout: () => void }) {
+function Sidebar({ onNavigate, user, storage, onLogout }: { onNavigate?: () => void; user: AuthUser | null; storage: StorageSummary | null; onLogout: () => void }) {
   const navigate = useNavigate()
   const used = Number(storage?.usedBytes ?? 0)
   const total = Number(storage?.totalBytes ?? 0)
@@ -131,12 +125,7 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
   const [avatarError, setAvatarError] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const profileMenuRef = useRef<HTMLDivElement | null>(null)
-  const items = [
-    ['Photo', formatBytes(breakdown.photo), 'bg-lime-500'],
-    ['Video', formatBytes(breakdown.video), 'bg-yellow-400'],
-    ['Document', formatBytes(breakdown.document), 'bg-cyan-400'],
-    ['Free Storage', formatBytes(storage?.availableBytes), 'bg-orange-500'],
-  ]
+
 
   useEffect(() => {
     setAvatarError(false)
@@ -167,13 +156,13 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
   }
 
   return (
-    <aside className="drive-nav flex h-full w-64 flex-col overflow-y-auto border-slate-200/60 bg-slate-50/40 backdrop-blur-xl p-4 lg:border-r">
+    <aside className="drive-nav flex h-full w-72 flex-col overflow-y-auto border-slate-200/60 bg-slate-50/40 backdrop-blur-xl p-4 lg:border-r">
       <div className="flex items-center gap-2.5 pb-3 pt-1">
-        <BrandLogo className="h-8 w-8" />
-        <span className="text-xl font-extrabold tracking-tight">NanoDrive</span>
+        <BrandLogo className="h-10 w-10" />
+        <div><span className="text-2xl font-extrabold tracking-tight">NanoDrive</span><p className="text-xs text-slate-500">Self-hosted cloud</p></div>
       </div>
 
-      <div ref={profileMenuRef} className="relative flex items-center gap-2.5 border-y border-slate-200/60 py-3 my-3">
+      <div ref={profileMenuRef} className="relative order-3 mt-4 flex items-center gap-2.5 border-t border-slate-200/60 py-3">
         {!profileImageUrl || avatarError ? (
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white shadow-sm border border-blue-400/20">
             {(user?.name ?? user?.email ?? 'U').trim().charAt(0).toUpperCase()}
@@ -251,7 +240,7 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
       </div>
 
       <nav aria-label="Workspace" className="grid gap-0.5 pb-5">
-        <span className="mb-1 px-3 text-[10px] font-bold uppercase tracking-[.15em] text-slate-500">Workspace</span>
+
         {menu.map((item) => item.disabled ? (
           <button key={item.label} type="button" disabled className="inline-flex h-10 cursor-not-allowed items-center gap-2 rounded-xl px-3.5 text-[13px] font-bold text-slate-400 opacity-60">
             <item.icon className="h-4 w-4" />
@@ -265,26 +254,15 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
         ))}
       </nav>
 
-      <div className="mt-auto rounded-2xl bg-slate-50 p-3.5 text-xs">
-        <NavLink to="/quota" onClick={onNavigate} className="mb-3 flex items-center gap-2 text-sm font-semibold"><HardDrive className="size-4 text-blue-600" />Storage</NavLink>
-        <div className="mb-3 space-y-1.5">
-          {items.map(([label, value, color]) => (
-            <div key={label} className="flex items-center justify-between text-slate-500 font-medium">
-              <span className="flex items-center gap-1.5"><span className={cn('h-1.5 w-1.5 rounded-full', color)} />{label}</span>
-              <span className="font-semibold text-slate-700">{value}</span>
-            </div>
-          ))}
+      <div className="mt-auto px-2 pb-2 pt-5 text-xs">
+        <div className="flex items-center justify-between gap-2 font-semibold">
+          <NavLink to="/quota" onClick={onNavigate}>Storage usage</NavLink>
+          <span>{formatBytes(storage?.usedBytes)} / {formatBytes(storage?.totalBytes)}</span>
         </div>
-        <div className="flex justify-between text-xs font-semibold text-slate-700">
-          <span>{formatBytes(storage?.usedBytes)} used</span>
-          <span className="text-slate-400">{formatBytes(storage?.totalBytes)}</span>
+        <div className="my-2 h-2 overflow-hidden rounded-full bg-indigo-100 dark:bg-slate-700">
+          <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${progress}%` }} />
         </div>
-        <div className="my-2 h-2 rounded-full bg-slate-200 overflow-hidden">
-          <div className="h-full rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${progress}%` }} />
-        </div>
-        <Button variant="danger" size="sm" className="mt-3 w-full justify-start h-10 px-3 text-[13px] font-bold" onClick={onLogout}>
-          <LogOut className="h-4 w-4" />Log Out
-        </Button>
+        <p className="text-slate-500">{total > 0 ? `${Math.round(progress)}% used` : 'Connect storage to get started'}</p>
       </div>
     </aside>
   )
@@ -322,11 +300,10 @@ export function DriveLayout() {
   const [searchValue, setSearchValue] = useState(searchParams.get('q') ?? '')
   const [user, setUser] = useState<AuthUser | null>(getStoredUser())
   const [storage, setStorage] = useState<StorageSummary | null>(null)
-  const [breakdown, setBreakdown] = useState<StorageBreakdown>({ photo: '0', video: '0', document: '0' })
   const [infoOpen, setInfoOpen] = useState(false)
   const mobileInfoRef = useRef<HTMLDivElement | null>(null)
   const desktopInfoRef = useRef<HTMLDivElement | null>(null)
-  const [headerActions, setHeaderActions] = useState<ReactNode>(null)
+  const [, setHeaderActions] = useState<ReactNode>(null)
   const { uploadProgress, retryFailedUpload, cancelUpload } = useUpload()
   const [uploadProgressCollapsed, setUploadProgressCollapsed] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -378,7 +355,6 @@ export function DriveLayout() {
   async function loadSidebarStats() {
     await Promise.all([
       apiFetch<StorageSummary>('/storage/summary').then(setStorage),
-      apiFetch<StorageBreakdown>('/storage/breakdown').then(setBreakdown),
     ])
   }
 
@@ -535,7 +511,7 @@ export function DriveLayout() {
     <main className="min-h-screen w-full overflow-x-hidden">
       <div className="flex min-h-screen w-full flex-col lg:h-screen lg:overflow-hidden lg:flex-row">
         <div className="hidden lg:block lg:h-screen lg:shrink-0">
-          <Sidebar user={user} storage={storage} breakdown={breakdown} onLogout={logout} />
+          <Sidebar user={user} storage={storage} onLogout={logout} />
         </div>
         <div className={cn('fixed inset-0 z-40 bg-slate-950/40 transition-opacity lg:hidden', sidebarOpen ? 'opacity-100' : 'pointer-events-none opacity-0')} onClick={() => setSidebarOpen(false)} />
         <div inert={!sidebarOpen} className={cn('fixed inset-y-0 left-0 z-50 transform bg-white shadow-2xl transition-transform duration-300 ease-out lg:hidden', sidebarOpen ? 'translate-x-0' : '-translate-x-full')}>
@@ -544,7 +520,7 @@ export function DriveLayout() {
               <X className="h-5 w-5" />
             </Button>
           </div>
-          <Sidebar user={user} storage={storage} breakdown={breakdown} onLogout={logout} onNavigate={() => setSidebarOpen(false)} />
+          <Sidebar user={user} storage={storage} onLogout={logout} onNavigate={() => setSidebarOpen(false)} />
         </div>
         <section className="min-w-0 flex-1 p-4 sm:p-6 lg:h-screen lg:overflow-y-auto lg:p-8">
           <header className="drive-header flex w-full min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -574,7 +550,7 @@ export function DriveLayout() {
             <div ref={filterRef} className="relative w-full min-w-0 flex-1 lg:max-w-2xl">
               <form onSubmit={searchFiles} className="relative w-full">
                 <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
-                <Input value={searchValue} onChange={(event) => setSearchValue(event.target.value)} aria-label="Search files" placeholder="Search files" className="pl-11 pr-12" />
+                <Input value={searchValue} onChange={(event) => setSearchValue(event.target.value)} aria-label="Search files" placeholder="Search files, folders, or shared items..." style={{ paddingLeft: 44, paddingRight: 44 }} />
                 <button type="button" onClick={() => setFiltersOpen(!filtersOpen)} className={cn("absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 transition-colors", filtersOpen && "text-blue-600 hover:text-blue-700")} aria-label="Search filters" aria-expanded={filtersOpen}><SlidersHorizontal className="h-5 w-5" /></button>
               </form>
 
@@ -639,12 +615,6 @@ export function DriveLayout() {
                 </form>
               )}
             </div>
-            {/* Header actions injected by child pages */}
-            {headerActions ? (
-              <div className="hidden lg:flex items-center gap-2 shrink-0">
-                {headerActions}
-              </div>
-            ) : null}
              <div ref={desktopInfoRef} className="relative hidden flex-wrap gap-2 lg:flex shrink-0">
               <Button variant="outline" size="icon" aria-label="Toggle theme" onClick={toggleTheme}>
                 {theme === 'light' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}

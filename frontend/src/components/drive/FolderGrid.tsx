@@ -9,7 +9,7 @@ export type FolderSizeScale = 'xs' | 'sm' | 'md' | 'lg'
 const scaleConfig = {
   xs: 'grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6',
   sm: 'grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5',
-  md: 'grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5',
+  md: 'grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4',
   lg: 'grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3',
 }
 
@@ -59,12 +59,12 @@ export function FolderGrid({
         >
           <button
             type="button"
-            className="flex w-full flex-col items-start gap-2 rounded-2xl p-3 text-left sm:p-4"
+            className="flex min-h-20 w-full items-center gap-3 rounded-xl p-3 pr-10 text-left sm:p-4 sm:pr-12"
             onClick={() => onFolderOpen?.(folder)}
             title={folder.name}
             aria-label={folder.name}
           >
-            <FolderVisual folder={folder} className="size-9 transition-transform motion-safe:group-hover:scale-105" />
+            <FolderVisual folder={folder} className="size-10 shrink-0 transition-transform motion-safe:group-hover:scale-105" />
             <span className="block w-full min-w-0">
               <span className="block truncate text-sm font-semibold">{folder.name}</span>
               <span className="mt-0.5 block truncate text-xs text-slate-500" title={folder.updated}>{folder.updated}</span>

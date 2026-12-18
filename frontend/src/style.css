@@ -3,20 +3,20 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root, :root.light {
-  --bg-gradient: #f7f8fc;
+  --bg-gradient: #ffffff;
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --text-bold: #0f172a;
   --card-bg: #fff;
   --card-border: #dfe5ee;
-  --sidebar-bg: #fff;
+  --sidebar-bg: #f7f7fc;
   --sidebar-border: #dfe5ee;
   --input-bg: #fff;
   --input-border: #dfe5ee;
   --input-focus-bg: rgba(255, 255, 255, 0.85);
   --shadow-color: rgba(0, 0, 0, 0.02);
   --shadow-hover: rgba(0, 0, 0, 0.04);
-  --active-nav-bg: #eeedff;
+  --active-nav-bg: #e1dfff;
   --active-nav-text: #4940d0;
   --active-nav-border: #3b82f6;
   --button-shadow: rgba(59, 130, 246, 0.25);
@@ -128,9 +128,9 @@ select option { background:var(--card-bg); color:var(--text-primary); }
 .drive-nav nav a:hover { background:var(--slate-100-override); }
 .drive-nav nav a.active { background:var(--active-nav-bg); color:var(--active-nav-text); font-weight:650; }
 .drive-nav nav a svg { width:18px; height:18px; }
-.drive-nav nav a:nth-child(7) { margin-top:.75rem; }
-.drive-header { border-bottom:1px solid var(--card-border); padding-bottom:1.25rem; }
-.drive-header input[placeholder="Search files"] { border-radius:100px; }
+.drive-nav nav a:nth-child(5) { margin-top:.75rem; }
+.drive-header { padding-bottom:1rem; }
+.drive-header input[aria-label="Search files"] { border-radius:12px; }
 .view-picker { display:flex; gap:2px; padding:3px; border-radius:12px; background:var(--slate-100-override); border:1px solid var(--card-border); }
 .view-picker button { width:34px; height:30px; border:0; background:transparent; box-shadow:none; color:var(--text-secondary); border-radius:8px; }
 .view-picker button[aria-pressed=true] { color:var(--active-nav-text); background:var(--card-bg); box-shadow:0 1px 4px #15153920; }
@@ -177,3 +177,13 @@ select option { background:var(--card-bg); color:var(--text-primary); }
 .drive-preview-video-shell video {
   object-fit: contain;
 }
+
+.drive-nav nav a { min-height: 44px; }
+.drive-nav nav a.active { box-shadow:none; }
+:root.dark .drive-nav { background:var(--sidebar-bg); }
+
+:root.light body, :root:not(.dark) body { background: #fff; }
+.drive-nav nav a.active { color: #3425b6; background: var(--active-nav-bg); }
+.dark .drive-nav nav a.active { color: #f8fafc; }
+.drive-nav nav a.active svg { color: #4b36c9; }
+.drive-nav nav a { font-size: 14px; }

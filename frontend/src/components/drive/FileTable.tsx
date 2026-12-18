@@ -14,7 +14,7 @@ export type FileViewProps = {
 }
 
 const columnTitles = {
-  default: 'Folder',
+  default: 'Type',
   shared: 'Owner',
   recent: 'Last opened',
   starred: 'Starred on',
@@ -99,7 +99,7 @@ export function FileTable({ files, mode = 'default', selectedFileIds, allSelecte
           {files.map(file => {
             const selected = file.id && selectedFileIds?.has(file.id)
             const detail = {
-              default: file.folderName,
+              default: file.mimeType || file.kind,
               shared: file.owner,
               recent: file.openedDate,
               starred: file.starredDate,
