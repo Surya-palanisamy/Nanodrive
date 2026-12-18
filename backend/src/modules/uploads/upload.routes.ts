@@ -64,11 +64,12 @@ async function getOrCreatePolicy(userId: string) {
 }
 
 async function selectAccount(userId: string, sizeBytes: bigint, reservedBytesByAccount = new Map<string, bigint>(), targetAccountId?: string | null) {
-  const accounts = await prisma.connectedAccount.findMany({
+  const listAccounts = () => prisma.connectedAccount.findMany({
     where: { userId, provider: { in: ['google_drive', 's3'] }, status: 'connected', ...(targetAccountId ? { id: targetAccountId } : {}) },
     include: { storageAccount: true },
   })
 
+  const accounts = await listAccounts()
   const stale = accounts.filter((account) => !account.storageAccount?.lastSyncedAt || account.storageAccount.lastSyncedAt.getTime() < Date.now() - 5 * 60_000)
   await Promise.allSettled(stale.map(async (account) => {
     try {
@@ -86,10 +87,7 @@ async function selectAccount(userId: string, sizeBytes: bigint, reservedBytesByA
     }
   }))
 
-  const fresh = await prisma.connectedAccount.findMany({
-    where: { userId, provider: { in: ['google_drive', 's3'] }, status: 'connected' },
-    include: { storageAccount: true },
-  })
+  const fresh = stale.length ? await listAccounts() : accounts
 
   const eligible = fresh
     .map((account) => ({ account, availableBytes: account.storageAccount?.availableBytes === null || account.storageAccount?.availableBytes === undefined ? null : account.storageAccount.availableBytes - (reservedBytesByAccount.get(account.id) ?? 0n) }))
@@ -110,9 +108,11 @@ async function selectAccount(userId: string, sizeBytes: bigint, reservedBytesByA
 
   if (mode === 'round_robin') {
     const ordered = byPriority(eligible, priorityAccountIds)
-    const selected = ordered[policy.roundRobinCursor % ordered.length]?.account ?? ordered[0]?.account ?? null
-    await prisma.uploadRoutingPolicy.update({ where: { userId }, data: { roundRobinCursor: policy.roundRobinCursor + 1 } })
-    return selected
+    const { roundRobinCursor } = await prisma.uploadRoutingPolicy.update({
+      where: { userId },
+      data: { roundRobinCursor: { increment: 1 } },
+    })
+    return ordered[(roundRobinCursor - 1) % ordered.length].account
   }
 
   return eligible
@@ -260,6 +260,9 @@ export async function handleUpload(req: AuthRequest, res: Response, next: NextFu
 
         const { transform: countingStream, getBytesRead } = createByteCountingStream(meta.sizeBytes, BigInt(env.MAX_UPLOAD_BYTES))
         const bodyStream = new PassThrough()
+        // The source can fail while we are still preparing provider credentials.
+        // A consumer attached later will also see the stream's stored error.
+        bodyStream.on('error', () => fileStream.resume())
         fileStream.on('error', (err) => bodyStream.destroy(err))
         countingStream.on('error', (err) => bodyStream.destroy(err))
         fileStream.pipe(countingStream).pipe(bodyStream)
@@ -392,6 +395,10 @@ export async function handleUpload(req: AuthRequest, res: Response, next: NextFu
       }).catch(next)
     })
 
+    req.on('aborted', () => {
+      responded = true
+      busboy.destroy(new Error('Upload cancelled.'))
+    })
     req.pipe(busboy)
   } catch (error) {
     return next(error)
@@ -430,18 +437,9 @@ uploadRouter.post('/resumable/init', requireAuth, async (req: AuthRequest, res, 
     if (!account) return res.status(400).json({ code: 'NO_ACCOUNT_WITH_ENOUGH_SPACE', message: 'No connected storage account has enough space.' })
 
     if (account.provider !== 'google_drive') {
-      const session = await prisma.uploadSession.create({
-        data: {
-          userId: req.user!.id,
-          targetConnectedAccountId: account.id,
-          folderId,
-          fileName: body.fileName,
-          mimeType: body.mimeType,
-          sizeBytes,
-          status: 'uploading'
-        }
-      })
-      return res.status(201).json({ sessionId: session.id, provider: account.provider, offset: 0 })
+      // Multipart uploads create their own session. Pin the routing choice so
+      // the subsequent request doesn't advance the round-robin cursor again.
+      return res.status(201).json({ provider: account.provider, targetAccountId: account.id, offset: 0 })
     }
 
     const auth = await getAuthedGoogleClient(account)
@@ -499,7 +497,7 @@ uploadRouter.post('/resumable/init', requireAuth, async (req: AuthRequest, res, 
 })
 
 // 2. Query/Resume resumable status
-uploadRouter.get('/resumable/status/:id', requireAuth, async (req: AuthRequest, res) => {
+uploadRouter.get('/resumable/status/:id', requireAuth, async (req: AuthRequest, res, next) => {
   try {
     const session = await prisma.uploadSession.findFirstOrThrow({
       where: { id: String(req.params.id), userId: req.user!.id }
@@ -509,8 +507,8 @@ uploadRouter.get('/resumable/status/:id', requireAuth, async (req: AuthRequest, 
       return res.json({ status: 'completed', offset: session.sizeBytes.toString() })
     }
 
-    if (!session.googleSessionUri || !session.targetConnectedAccountId) {
-      return res.json({ status: 'uploading', offset: '0' })
+    if (session.status !== 'uploading' || !session.googleSessionUri || !session.targetConnectedAccountId) {
+      return res.json({ status: 'failed', offset: '0' })
     }
 
     const account = await prisma.connectedAccount.findFirstOrThrow({
@@ -526,31 +524,37 @@ uploadRouter.get('/resumable/status/:id', requireAuth, async (req: AuthRequest, 
 
     const queryRes = await fetch(session.googleSessionUri, {
       method: 'PUT',
+      redirect: 'manual',
       headers: queryHeaders
     })
 
     if (queryRes.status === 308) {
-      const range = queryRes.headers.get('range')
-      if (range) {
-        const parts = range.split('-')
-        const lastByte = BigInt(parts[1])
-        return res.json({ status: 'uploading', offset: (lastByte + 1n).toString() })
-      }
-    } else if (queryRes.ok) {
-      const fileMeta = await queryRes.json().catch(() => null) as { id?: string; name?: string; mimeType?: string } | null
-      if (fileMeta?.id) {
-        await finalizeGoogleResumableUpload(session, account, { id: fileMeta.id, name: fileMeta.name, mimeType: fileMeta.mimeType })
-      } else {
-        await prisma.uploadSession.update({ where: { id: session.id }, data: { status: 'completed', completedAt: new Date() } })
-      }
+      return res.json({ status: 'uploading', offset: confirmedOffset(queryRes) })
+    }
+    if (queryRes.ok) {
+      const fileMeta = await queryRes.json() as { id: string; name?: string; mimeType?: string }
+      if (!fileMeta?.id) return res.status(502).json({ message: 'Missing file ID from Google Drive.' })
+      await finalizeGoogleResumableUpload(session, account, fileMeta)
       return res.json({ status: 'completed', offset: session.sizeBytes.toString() })
     }
-
-    return res.json({ status: 'uploading', offset: '0' })
-  } catch {
-    return res.json({ status: 'failed', offset: '0' })
+    if (queryRes.status === 404 || queryRes.status === 410) {
+      await prisma.uploadSession.update({ where: { id: session.id }, data: { status: 'failed', errorMessage: 'Upload session expired.' } })
+      return res.json({ status: 'failed', offset: '0' })
+    }
+    return res.status(502).json({ message: 'Could not confirm the upload position with Google Drive.' })
+  } catch (error) {
+    return next(error)
   }
 })
+
+// Google reports the last byte persisted, which may be less than the bytes sent.
+function confirmedOffset(response: globalThis.Response) {
+  const range = response.headers.get('range')
+  if (!range) return '0'
+  const match = /^bytes=0-(\d+)$/i.exec(range)
+  if (!match) throw new Error('Invalid Google Drive upload range.')
+  return (BigInt(match[1]) + 1n).toString()
+}
 
 // 3. Upload chunk
 uploadRouter.put('/resumable/chunk/:id', requireAuth, async (req: AuthRequest, res, next) => {
@@ -598,28 +602,31 @@ uploadRouter.put('/resumable/chunk/:id', requireAuth, async (req: AuthRequest, r
 
     const putRes = await fetch(session.googleSessionUri, {
       method: 'PUT',
+      redirect: 'manual',
       headers: putHeaders,
       body: req as any,
       duplex: 'half'
     } as any)
 
     if (putRes.status === 308) {
-      return res.json({ status: 'uploading', offset: (endByte + 1n).toString() })
+      return res.json({ status: 'uploading', offset: confirmedOffset(putRes) })
     }
 
     if (putRes.ok) {
       const fileMeta = await putRes.json() as { id: string; name: string; mimeType: string }
+      if (!fileMeta?.id) return res.status(502).json({ message: 'Missing file ID from Google Drive.' })
       const existingFile = await finalizeGoogleResumableUpload(session, account, fileMeta)
       return res.status(201).json({ status: 'completed', file: { ...existingFile, sizeBytes: existingFile.sizeBytes.toString() } })
     }
 
-    const errorMsg = await putRes.text()
-    await prisma.uploadSession.update({
-      where: { id: session.id },
-      data: { status: 'failed', errorMessage: errorMsg }
-    })
-
-    return res.status(putRes.status).json({ code: 'UPLOAD_FAILED', message: errorMsg })
+    // A transient provider error can be resumed. Only invalidate terminal sessions.
+    if (putRes.status >= 400 && putRes.status < 500 && ![408, 429].includes(putRes.status)) {
+      await prisma.uploadSession.update({
+        where: { id: session.id },
+        data: { status: 'failed', errorMessage: `Google Drive returned ${putRes.status}.` }
+      })
+    }
+    return res.status(502).json({ code: 'UPLOAD_FAILED', message: 'Google Drive could not accept this chunk. Retry the upload.' })
   } catch (error) {
     return next(error)
   }

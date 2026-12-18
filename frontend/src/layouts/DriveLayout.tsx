@@ -2,10 +2,10 @@ import { Suspense, type FormEvent, type ReactNode, useEffect, useRef, useState }
 import { Outlet, useOutletContext, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Archive,
-  Bell,
+  Cloud,
   Braces,
   Clock,
-  FileArchive,
+  Files,
   Gauge,
   History,
   LogOut,
@@ -36,14 +36,14 @@ import { clearAuthSession, getStoredUser, updateStoredUser, type AuthUser } from
 import { getGravatarUrl } from '@/lib/gravatar'
 import { cn } from '@/lib/utils'
 
-const menu: Array<{ label: string; icon: typeof FileArchive; href: string; disabled?: boolean }> = [
-  { label: 'All Files', icon: FileArchive, href: '/all-files' },
+const menu: Array<{ label: string; icon: typeof Files; href: string; disabled?: boolean }> = [
+  { label: 'All Files', icon: Files, href: '/all-files' },
   { label: 'Recent', icon: Clock, href: '/recent' },
   { label: 'Starred', icon: Star, href: '/starred' },
   { label: 'Archived', icon: Archive, href: '/archived' },
-  { label: 'Quota Tracker', icon: Gauge, href: '/quota' },
   { label: 'Shared With Me', icon: Share2, href: '/shared' },
   { label: 'Recycle Bin', icon: Trash2, href: '/trash' },
+  { label: 'Quota Tracker', icon: Gauge, href: '/quota' },
   { label: 'Activity Log', icon: History, href: '/activity' },
   { label: 'Settings', icon: Settings, href: '/settings' },
   { label: 'API Keys', icon: Braces, href: '/api' },
@@ -104,7 +104,7 @@ function SystemInfoDropdown({ storage }: { storage: StorageSummary | null }) {
           <div className="mt-2 text-xs text-slate-600 space-y-1 bg-slate-50 p-2.5 rounded-xl border border-slate-200/70">
             <p>• <b>DB Type:</b> MySQL (Prisma)</p>
             <p>• <b>Upload Folder:</b> Google Drive <code>nanodrive/</code> & S3</p>
-            <p>• <b>Max Upload Size:</b> 5 GB per stream</p>
+
           </div>
         </div>
 
@@ -167,10 +167,10 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
   }
 
   return (
-    <aside className="flex h-full w-64 flex-col overflow-y-auto border-slate-200/60 bg-slate-50/40 backdrop-blur-xl p-4 lg:border-r">
+    <aside className="drive-nav flex h-full w-64 flex-col overflow-y-auto border-slate-200/60 bg-slate-50/40 backdrop-blur-xl p-4 lg:border-r">
       <div className="flex items-center gap-2.5 pb-3 pt-1">
         <BrandLogo className="h-8 w-8" />
-        <span className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">NanoDrive</span>
+        <span className="text-xl font-extrabold tracking-tight">NanoDrive</span>
       </div>
 
       <div ref={profileMenuRef} className="relative flex items-center gap-2.5 border-y border-slate-200/60 py-3 my-3">
@@ -250,7 +250,8 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
         ) : null}
       </div>
 
-      <nav className="grid gap-1">
+      <nav aria-label="Workspace" className="grid gap-0.5 pb-5">
+        <span className="mb-1 px-3 text-[10px] font-bold uppercase tracking-[.15em] text-slate-500">Workspace</span>
         {menu.map((item) => item.disabled ? (
           <button key={item.label} type="button" disabled className="inline-flex h-10 cursor-not-allowed items-center gap-2 rounded-xl px-3.5 text-[13px] font-bold text-slate-400 opacity-60">
             <item.icon className="h-4 w-4" />
@@ -264,7 +265,8 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-slate-200/60 pt-4 text-[13px]">
+      <div className="mt-auto rounded-2xl bg-slate-50 p-3.5 text-xs">
+        <NavLink to="/quota" onClick={onNavigate} className="mb-3 flex items-center gap-2 text-sm font-semibold"><HardDrive className="size-4 text-blue-600" />Storage</NavLink>
         <div className="mb-3 space-y-1.5">
           {items.map(([label, value, color]) => (
             <div key={label} className="flex items-center justify-between text-slate-500 font-medium">
@@ -273,11 +275,11 @@ function Sidebar({ onNavigate, user, storage, breakdown, onLogout }: { onNavigat
             </div>
           ))}
         </div>
-        <div className="flex justify-between text-sm font-bold text-slate-700">
+        <div className="flex justify-between text-xs font-semibold text-slate-700">
           <span>{formatBytes(storage?.usedBytes)} used</span>
           <span className="text-slate-400">{formatBytes(storage?.totalBytes)}</span>
         </div>
-        <div className="my-2 h-1.5 rounded-full bg-slate-200/60 overflow-hidden">
+        <div className="my-2 h-2 rounded-full bg-slate-200 overflow-hidden">
           <div className="h-full rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${progress}%` }} />
         </div>
         <Button variant="danger" size="sm" className="mt-3 w-full justify-start h-10 px-3 text-[13px] font-bold" onClick={onLogout}>
@@ -304,6 +306,14 @@ export function useDriveLayoutActions() {
   return useOutletContext<DriveLayoutContext>()
 }
 
+function localDate(value: string | null) {
+  if (!value) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
 export function DriveLayout() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -327,24 +337,26 @@ export function DriveLayout() {
 
   // Advanced search states
   const [accounts, setAccounts] = useState<ConnectedAccount[]>([])
+  const filterRef = useRef<HTMLDivElement>(null)
+  const [filterError, setFilterError] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [filterKind, setFilterKind] = useState(searchParams.get('kind') ?? '')
   const [filterAccountId, setFilterAccountId] = useState(searchParams.get('accountId') ?? '')
   const [filterMinSize, setFilterMinSize] = useState(() => {
     const min = searchParams.get('minSize')
-    return min ? String(Math.round(Number(min) / (1024 * 1024))) : ''
+    return min ? String(Number(min) / 1048576) : ''
   })
   const [filterMaxSize, setFilterMaxSize] = useState(() => {
     const max = searchParams.get('maxSize')
-    return max ? String(Math.round(Number(max) / (1024 * 1024))) : ''
+    return max ? String(Number(max) / 1048576) : ''
   })
   const [filterStartDate, setFilterStartDate] = useState(() => {
     const raw = searchParams.get('startDate')
-    return raw ? raw.split('T')[0] : ''
+    return localDate(raw)
   })
   const [filterEndDate, setFilterEndDate] = useState(() => {
     const raw = searchParams.get('endDate')
-    return raw ? raw.split('T')[0] : ''
+    return localDate(raw)
   })
 
   useEffect(() => {
@@ -381,23 +393,29 @@ export function DriveLayout() {
 
   useEffect(() => {
     setSearchValue(searchParams.get('q') ?? '')
+    setFiltersOpen(false)
+  }, [searchParams])
+
+  useEffect(() => {
+    if (filtersOpen) return
+    setFilterError('')
     setFilterKind(searchParams.get('kind') ?? '')
     setFilterAccountId(searchParams.get('accountId') ?? '')
     setFilterMinSize(() => {
       const min = searchParams.get('minSize')
-      return min ? String(Math.round(Number(min) / (1024 * 1024))) : ''
+      return min ? String(Number(min) / 1048576) : ''
     })
     setFilterMaxSize(() => {
       const max = searchParams.get('maxSize')
-      return max ? String(Math.round(Number(max) / (1024 * 1024))) : ''
+      return max ? String(Number(max) / 1048576) : ''
     })
 
     const rawStart = searchParams.get('startDate')
-    setFilterStartDate(rawStart ? rawStart.split('T')[0] : '')
+    setFilterStartDate(localDate(rawStart))
 
     const rawEnd = searchParams.get('endDate')
-    setFilterEndDate(rawEnd ? rawEnd.split('T')[0] : '')
-  }, [searchParams])
+    setFilterEndDate(localDate(rawEnd))
+  }, [searchParams, filtersOpen])
 
   async function logout() {
     await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined)
@@ -406,6 +424,12 @@ export function DriveLayout() {
   }
 
   function applyFilters() {
+    if (filterMinSize && filterMaxSize && Number(filterMinSize) > Number(filterMaxSize)) {
+      return setFilterError('Minimum size must be no larger than maximum size.')
+    }
+    if (filterStartDate && filterEndDate && filterStartDate > filterEndDate) {
+      return setFilterError('Start date must be on or before end date.')
+    }
     const nextParams = new URLSearchParams()
     const activeFolderId = searchParams.get('folderId')
     if (activeFolderId && location.pathname === '/all-files') {
@@ -464,8 +488,10 @@ export function DriveLayout() {
   }
 
   useEffect(() => {
+    let active = true
     apiFetch<{ user: AuthUser }>('/auth/me')
       .then((data) => {
+        if (!active) return
         setUser(data.user)
         updateStoredUser(data.user)
       })
@@ -477,18 +503,23 @@ export function DriveLayout() {
     loadSidebarStats().catch(() => undefined)
     loadConnectedAccounts().catch(() => undefined)
     window.addEventListener('nanodrive:storage-changed', onStorageChanged)
-    return () => window.removeEventListener('nanodrive:storage-changed', onStorageChanged)
+    return () => {
+      active = false
+      window.removeEventListener('nanodrive:storage-changed', onStorageChanged)
+    }
   }, [])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setInfoOpen(false)
+        setFiltersOpen(false)
         setSidebarOpen(false)
       }
     }
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Node
+      if (!filterRef.current?.contains(target)) setFiltersOpen(false)
       if (mobileInfoRef.current?.contains(target) || desktopInfoRef.current?.contains(target)) return
       setInfoOpen(false)
     }
@@ -501,8 +532,8 @@ export function DriveLayout() {
   }, [])
 
   return (
-    <main className="min-h-screen w-full overflow-x-hidden bg-white">
-      <div className="flex min-h-screen w-full flex-col bg-white lg:h-screen lg:overflow-hidden lg:flex-row">
+    <main className="min-h-screen w-full overflow-x-hidden">
+      <div className="flex min-h-screen w-full flex-col lg:h-screen lg:overflow-hidden lg:flex-row">
         <div className="hidden lg:block lg:h-screen lg:shrink-0">
           <Sidebar user={user} storage={storage} breakdown={breakdown} onLogout={logout} />
         </div>
@@ -516,7 +547,7 @@ export function DriveLayout() {
           <Sidebar user={user} storage={storage} breakdown={breakdown} onLogout={logout} onNavigate={() => setSidebarOpen(false)} />
         </div>
         <section className="min-w-0 flex-1 p-4 sm:p-6 lg:h-screen lg:overflow-y-auto lg:p-8">
-          <header className="flex w-full min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <header className="drive-header flex w-full min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center justify-between gap-3 lg:hidden">
               <div className="flex min-w-0 items-center gap-3">
                 <Button variant="outline" size="icon" aria-label="Open sidebar" onClick={() => setSidebarOpen(true)}>
@@ -533,22 +564,22 @@ export function DriveLayout() {
                 </Button>
                 <div ref={mobileInfoRef} className="relative shrink-0">
                   <Button variant="outline" size="icon" className="relative" aria-label="System info" aria-expanded={infoOpen} onClick={() => setInfoOpen(!infoOpen)}>
-                    <Bell className="h-5 w-5" />
-                    {!infoOpen ? <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-blue-600" /> : null}
+                    <Cloud className="h-5 w-5" />
+
                   </Button>
                   {infoOpen ? <SystemInfoDropdown storage={storage} /> : null}
                 </div>
               </div>
             </div>
-            <div className="relative w-full min-w-0 flex-1 lg:max-w-sm xl:max-w-xl">
+            <div ref={filterRef} className="relative w-full min-w-0 flex-1 lg:max-w-2xl">
               <form onSubmit={searchFiles} className="relative w-full">
                 <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
                 <Input value={searchValue} onChange={(event) => setSearchValue(event.target.value)} aria-label="Search files" placeholder="Search files" className="pl-11 pr-12" />
-                <button type="button" onClick={() => setFiltersOpen(!filtersOpen)} className={cn("absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 transition-colors", filtersOpen && "text-blue-600 hover:text-blue-700")} aria-label="Search filters"><SlidersHorizontal className="h-5 w-5" /></button>
+                <button type="button" onClick={() => setFiltersOpen(!filtersOpen)} className={cn("absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 transition-colors", filtersOpen && "text-blue-600 hover:text-blue-700")} aria-label="Search filters" aria-expanded={filtersOpen}><SlidersHorizontal className="h-5 w-5" /></button>
               </form>
 
               {filtersOpen && (
-                <div className="absolute left-0 right-0 top-12 z-50 rounded-2xl border border-slate-200 bg-white/95 p-5 shadow-2xl backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-150">
+                <form onSubmit={searchFiles} className="popover-surface absolute left-0 top-12 z-50 w-full max-h-[65dvh] overflow-y-auto rounded-2xl lg:w-[min(540px,65vw)] p-5 shadow-2xl backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-150">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <span className="text-sm font-extrabold text-slate-950">Advanced Search Filters</span>
                     <button type="button" onClick={clearFilters} className="text-xs font-bold text-blue-600 hover:text-blue-700">Clear All</button>
@@ -558,7 +589,7 @@ export function DriveLayout() {
                     {/* File Kind */}
                     <div>
                       <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">File Type</label>
-                      <select value={filterKind} onChange={(e) => setFilterKind(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none">
+                      <select aria-label="File type" value={filterKind} onChange={(e) => setFilterKind(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none">
                         <option value="">All Types</option>
                         <option value="image">Image</option>
                         <option value="video">Video</option>
@@ -571,7 +602,7 @@ export function DriveLayout() {
                     {/* Connected Account */}
                     <div>
                       <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Connected Account</label>
-                      <select value={filterAccountId} onChange={(e) => setFilterAccountId(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none">
+                      <select aria-label="Connected account" value={filterAccountId} onChange={(e) => setFilterAccountId(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none">
                         <option value="">All Accounts</option>
                         {accounts.map((acc) => (
                           <option key={acc.id} value={acc.id}>{acc.email} ({acc.provider})</option>
@@ -583,9 +614,9 @@ export function DriveLayout() {
                     <div>
                       <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Size Range (MB)</label>
                       <div className="mt-1 flex items-center gap-2">
-                        <input type="number" placeholder="Min" value={filterMinSize} onChange={(e) => setFilterMinSize(e.target.value)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none" />
+                        <input type="number" min="0" step="any" placeholder="Min" aria-label="Minimum size" value={filterMinSize} onChange={(e) => setFilterMinSize(e.target.value)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none" />
                         <span className="text-slate-400 text-xs font-semibold">to</span>
-                        <input type="number" placeholder="Max" value={filterMaxSize} onChange={(e) => setFilterMaxSize(e.target.value)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none" />
+                        <input type="number" min="0" step="any" placeholder="Max" aria-label="Maximum size" value={filterMaxSize} onChange={(e) => setFilterMaxSize(e.target.value)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none" />
                       </div>
                     </div>
 
@@ -593,18 +624,19 @@ export function DriveLayout() {
                     <div>
                       <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Date Range</label>
                       <div className="mt-1 flex items-center gap-2">
-                        <input type="date" value={filterStartDate} onChange={(e) => setFilterStartDate(e.target.value)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none" />
+                        <input type="date" aria-label="Start date" value={filterStartDate} onChange={(e) => setFilterStartDate(e.target.value)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none" />
                         <span className="text-slate-400 text-xs font-semibold">to</span>
-                        <input type="date" value={filterEndDate} onChange={(e) => setFilterEndDate(e.target.value)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none" />
+                        <input type="date" aria-label="End date" value={filterEndDate} onChange={(e) => setFilterEndDate(e.target.value)} className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-blue-500 focus:bg-white focus:outline-none" />
                       </div>
                     </div>
                   </div>
 
+                  {filterError && <p role="alert" className="mt-3 text-sm text-red-700">{filterError}</p>}
                   <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
                     <Button variant="outline" size="sm" type="button" onClick={() => setFiltersOpen(false)}>Cancel</Button>
-                    <Button variant="default" size="sm" type="button" onClick={applyFilters}>Apply Filters</Button>
+                    <Button variant="default" size="sm" type="submit">Apply Filters</Button>
                   </div>
-                </div>
+                </form>
               )}
             </div>
             {/* Header actions injected by child pages */}
@@ -618,8 +650,8 @@ export function DriveLayout() {
                 {theme === 'light' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
               </Button>
               <Button variant="outline" size="icon" className="relative" aria-label="System info" aria-expanded={infoOpen} onClick={() => setInfoOpen(!infoOpen)}>
-                <Bell className="h-5 w-5" />
-                {!infoOpen ? <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-blue-600" /> : null}
+                <Cloud className="h-5 w-5" />
+
               </Button>
               {infoOpen ? <SystemInfoDropdown storage={storage} /> : null}
             </div>
@@ -676,7 +708,7 @@ export function DriveLayout() {
                       <div className="flex items-center justify-between gap-3 text-xs text-slate-500">
                         <span>{formatBytes(file.size)}</span>
                         <div className="flex items-center gap-2">
-                          {file.status === 'error' && (
+                          {file.status === 'error' && file.retryable !== false && (
                             <Button variant="default" className="h-6 px-2 text-[11px] font-extrabold text-white bg-blue-600 hover:bg-blue-700 shadow-none border-none" onClick={() => retryFailedUpload(file.name)}>
                               Retry
                             </Button>
@@ -695,6 +727,7 @@ export function DriveLayout() {
                           </span>
                         </div>
                       </div>
+                      {file.error && <p className="text-xs text-red-700 break-words">{file.error}</p>}
                       <div className="h-1.5 rounded-full bg-slate-200">
                         <div className={file.status === 'error' ? 'h-full rounded-full bg-red-500' : file.status === 'done' ? 'h-full rounded-full bg-emerald-500' : 'h-full rounded-full bg-blue-600'} style={{ width: `${file.percent}%` }} />
                       </div>

@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { Router } from 'express'
 import { google } from 'googleapis'
 import { z } from 'zod'
@@ -36,6 +37,32 @@ fileRouter.get('/preview/:token', async (req, res, next) => {
 
 fileRouter.use(requireAuth)
 
+// MySQL implements Prisma's contains filter with LIKE. Match the user's text literally.
+function fileNameFilter(query?: string) {
+  return query ? { name: { contains: query.replace(/[\\%_]/g, '\\$&') } } : {}
+}
+
+const typeFilters = {
+  image: { startsWith: 'image/' },
+  video: { startsWith: 'video/' },
+  pdf: { equals: 'application/pdf' },
+  doc: { in: [
+    'text/plain', 'text/csv', 'application/rtf', 'application/msword',
+    'application/vnd.ms-excel', 'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/vnd.oasis.opendocument.text', 'application/vnd.oasis.opendocument.spreadsheet',
+    'application/vnd.oasis.opendocument.presentation', 'application/vnd.google-apps.document',
+    'application/vnd.google-apps.spreadsheet', 'application/vnd.google-apps.presentation',
+  ] },
+  archive: { in: [
+    'application/zip', 'application/x-zip-compressed', 'application/x-rar-compressed',
+    'application/vnd.rar', 'application/x-tar', 'application/x-7z-compressed',
+    'application/gzip', 'application/x-gzip', 'application/x-bzip2', 'application/x-xz',
+  ] },
+}
+
 fileRouter.get('/', async (req: AuthRequest, res, next) => {
   try {
     const optionalInt = z.preprocess((v) => (v === '' || v === undefined ? undefined : v), z.coerce.number().int().nonnegative().optional())
@@ -52,21 +79,13 @@ fileRouter.get('/', async (req: AuthRequest, res, next) => {
       recent: z.enum(['1', 'true']).optional(),
     }).parse(req.query)
 
-    const typeFilters: Record<string, string[]> = {
-      image: ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'],
-      video: ['video/mp4', 'video/mpeg', 'video/ogg', 'video/quicktime', 'video/webm'],
-      pdf: ['application/pdf'],
-      doc: ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain'],
-      archive: ['application/zip', 'application/x-rar-compressed', 'application/x-tar', 'application/x-7z-compressed']
-    }
-
-    const where: any = {
+    const where: Prisma.FileWhereInput = {
       userId: req.user!.id,
       status: 'active',
       ...(query.folderId ? { folderId: query.folderId } : {}),
-      ...(query.q ? { name: { contains: query.q } } : {}),
+      ...fileNameFilter(query.q),
       ...(query.accountId ? { connectedAccountId: query.accountId } : {}),
-      ...(query.kind ? { mimeType: { in: typeFilters[query.kind] || [] } } : {}),
+      ...(query.kind ? { mimeType: typeFilters[query.kind] } : {}),
       ...(query.starred ? { starredAt: { not: null } } : {}),
       ...(query.minSize !== undefined || query.maxSize !== undefined ? {
         sizeBytes: {
@@ -111,13 +130,11 @@ async function syncGoogleFileParent(
   try {
     const auth = await getAuthedGoogleClient(file.connectedAccount)
     const drive = google.drive({ version: 'v3', auth })
-    let nextParentId: string | null = null
-    if (!targetFolder) {
-      nextParentId = await ensureGoogleAppFolder(file.connectedAccount)
-    } else if (targetFolder.providerFolderId && (!targetFolder.connectedAccountId || targetFolder.connectedAccountId === file.connectedAccount.id)) {
-      nextParentId = targetFolder.providerFolderId
-    }
-    if (!nextParentId) return
+    // Another account's folder is virtual for this file. Keep its physical copy at
+    // this account's app root so a later Drive sync won't move it back to its old folder.
+    const nextParentId = targetFolder?.providerFolderId && targetFolder.connectedAccountId === file.connectedAccount.id
+      ? targetFolder.providerFolderId
+      : await ensureGoogleAppFolder(file.connectedAccount)
     const metadata = await drive.files.get({ fileId: file.providerFileId, fields: 'parents' })
     const previousParents = metadata.data.parents ?? []
     if (previousParents.length === 1 && previousParents[0] === nextParentId) return
@@ -148,7 +165,7 @@ fileRouter.patch('/batch', async (req: AuthRequest, res, next) => {
     const result = await prisma.file.updateMany({
       where: { id: { in: body.fileIds }, userId: req.user!.id, status: 'active' },
       data: {
-        ...(normalizedFolderId !== undefined ? { folderId: normalizedFolderId ?? null } : {}),
+        ...(normalizedFolderId !== undefined ? { folderId: targetFolder?.id ?? null } : {}),
         ...(body.starred !== undefined ? { starredAt: body.starred ? new Date() : null } : {}),
       },
     })
@@ -191,7 +208,7 @@ fileRouter.get('/trash', async (req: AuthRequest, res, next) => {
       where: {
         userId: req.user!.id,
         status: 'deleted',
-        ...(query.q ? { name: { contains: query.q } } : {})
+        ...fileNameFilter(query.q)
       },
       include: {
         connectedAccount: { select: { id: true, email: true, provider: true } },
@@ -215,10 +232,10 @@ async function restoreFilesFromStatus(userId: string, fileIds: string[], fromSta
 
   for (const file of files) {
     try {
-      const folderDeleted = Boolean(file.folder?.deletedAt)
+      const folderDeleted = file.folderId !== null && (!file.folder || file.folder.deletedAt !== null)
       if (folderDeleted && file.provider === 'google_drive') await moveGoogleFileToAppFolder(file.connectedAccount, file.providerFileId)
       await prisma.file.update({
-        where: { id: file.id },
+        where: { id: file.id, status: fromStatus },
         data: {
           status: 'active',
           deletedAt: null,
@@ -243,7 +260,7 @@ fileRouter.get('/archived', async (req: AuthRequest, res, next) => {
       where: {
         userId: req.user!.id,
         status: 'archived',
-        ...(query.q ? { name: { contains: query.q } } : {}),
+        ...fileNameFilter(query.q),
       },
       include: {
         connectedAccount: { select: { id: true, email: true, provider: true } },
@@ -352,7 +369,7 @@ fileRouter.delete('/batch/permanent', async (req: AuthRequest, res, next) => {
     if (deletedIds.length === 0 && failed.length > 0) {
       return res.status(400).json({ code: 'FILES_DELETE_FAILED', message: 'No files were permanently deleted.', deleted: 0, failed })
     }
-    return res.json({ status: 'ok', deleted: deletedIds.length, failed })
+    return res.json({ status: 'ok', deleted: deletedIds.length, deletedIds, failed })
   } catch (error) {
     return next(error)
   }
@@ -433,10 +450,10 @@ fileRouter.patch('/:id', async (req: AuthRequest, res, next) => {
       await syncGoogleFileParent(file, targetFolder)
     }
     const updated = await prisma.file.update({
-      where: { id: file.id },
+      where: { id: file.id, status: 'active' },
       data: {
         ...(body.name ? { name: body.name } : {}),
-        ...(normalizedFolderId !== undefined ? { folderId: normalizedFolderId } : {}),
+        ...(normalizedFolderId !== undefined ? { folderId: targetFolder?.id ?? null } : {}),
         ...(body.starred !== undefined ? { starredAt: body.starred ? new Date() : null } : {}),
       },
       include: { connectedAccount: { select: { id: true, email: true, provider: true } }, folder: { select: { id: true, name: true } } },
@@ -452,7 +469,14 @@ fileRouter.post('/:id/share', async (req: AuthRequest, res, next) => {
   try {
     const fileId = String(req.params.id)
     const file = await prisma.file.findFirstOrThrow({ where: { id: fileId, userId: req.user!.id, status: 'active' } })
-    const existingShare = await prisma.fileShare.findFirst({ where: { fileId: file.id, userId: req.user!.id, enabled: true, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, orderBy: { createdAt: 'desc' } })
+    // Older shares have only a token hash. Keep those links valid but never return /null.
+    const existingShare = await prisma.fileShare.findFirst({
+      where: {
+        fileId: file.id, userId: req.user!.id, enabled: true, token: { not: null },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      orderBy: { createdAt: 'desc' },
+    })
 
     let shareId = existingShare?.id
     let token = existingShare?.token
@@ -553,7 +577,7 @@ fileRouter.delete('/:id', async (req: AuthRequest, res, next) => {
   try {
     const fileId = String(req.params.id)
     const file = await prisma.file.findFirstOrThrow({ where: { id: fileId, userId: req.user!.id, status: 'active' } })
-    await prisma.file.update({ where: { id: file.id }, data: { status: 'deleted', deletedAt: new Date() } })
+    await prisma.file.update({ where: { id: file.id, status: 'active' }, data: { status: 'deleted', deletedAt: new Date() } })
     await createAuditLog(req.user!.id, 'TRASH_FILE', 'file', file.id, { name: file.name })
     return res.json({ status: 'ok' })
   } catch (error) {

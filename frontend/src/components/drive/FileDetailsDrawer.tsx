@@ -19,7 +19,7 @@ export function FileDetailsDrawer({ open, file, onClose }: { open: boolean; file
   return (
     <>
       <button inert={!open} className={open ? 'fixed inset-0 z-40 bg-slate-950/30' : 'pointer-events-none fixed inset-0 z-40 bg-slate-950/0'} aria-label="Close file details" onClick={onClose} />
-      <aside inert={!open} className={open ? 'fixed right-0 top-0 z-50 h-full w-full max-w-md translate-x-0 border-l border-slate-200 bg-white shadow-2xl transition-transform duration-300' : 'fixed right-0 top-0 z-50 h-full w-full max-w-md translate-x-full border-l border-slate-200 bg-white shadow-2xl transition-transform duration-300'}>
+      <aside inert={!open} className={open ? 'fixed right-0 top-0 z-50 h-full w-full overflow-y-auto max-w-md translate-x-0 border-l border-slate-200 bg-white shadow-2xl transition-transform duration-300' : 'fixed right-0 top-0 z-50 h-full w-full overflow-y-auto max-w-md translate-x-full border-l border-slate-200 bg-white shadow-2xl transition-transform duration-300'}>
         <div className="flex items-center justify-between border-b border-slate-200 p-5">
           <div>
             <h2 className="text-xl font-extrabold">File Details</h2>
@@ -32,7 +32,7 @@ export function FileDetailsDrawer({ open, file, onClose }: { open: boolean; file
             <DetailRow icon={Tag} label="Name" value={file.name} />
             <DetailRow icon={Database} label="Size" value={file.sizeBytes ? formatBytes(file.sizeBytes) : file.size} />
             <DetailRow icon={CalendarClock} label="Uploaded At" value={file.createdAt ? formatDate(file.createdAt) : file.date} />
-            <DetailRow icon={Mail} label="Google Account" value={file.accountEmail ?? file.access} />
+            <DetailRow icon={Mail} label="Storage account" value={file.accountEmail ?? file.access} />
             <DetailRow icon={HardDrive} label="Provider" value={file.accountProvider ?? 'google_drive'} />
             <DetailRow icon={Folder} label="Virtual Folder" value={file.folderName ?? 'No folder'} />
             <DetailRow icon={Tag} label="MIME Type" value={file.mimeType ?? 'Unknown'} />

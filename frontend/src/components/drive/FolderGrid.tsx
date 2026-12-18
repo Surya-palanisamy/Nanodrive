@@ -1,53 +1,19 @@
-import { MoreVertical } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import type { MouseEvent } from 'react'
-import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { FolderItem } from '@/data/drive-data'
 import { FolderVisual } from '@/components/drive/FolderVisual'
 
 export type FolderSizeScale = 'xs' | 'sm' | 'md' | 'lg'
 
-const scaleConfig: Record<FolderSizeScale, {
-  grid: string
-  card: string
-  icon: string
-  title: string
-  sub: string
-  iconMt: string
-}> = {
-  xs: {
-    grid: 'grid-cols-3 sm:grid-cols-4 xl:grid-cols-6 gap-2',
-    card: 'min-h-24 p-2.5',
-    icon: 'h-8 w-8',
-    title: 'text-[11px] mt-2',
-    sub: 'text-[10px] mt-0.5',
-    iconMt: '',
-  },
-  sm: {
-    grid: 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5',
-    card: 'min-h-28 p-3',
-    icon: 'h-10 w-10',
-    title: 'text-xs mt-2',
-    sub: 'text-[10px] mt-0.5',
-    iconMt: '',
-  },
-  md: {
-    grid: 'grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5',
-    card: 'min-h-28 p-3 sm:p-4 items-start',
-    icon: 'h-9 w-9',
-    title: 'text-sm mt-3 text-left',
-    sub: 'text-xs mt-1 text-left',
-    iconMt: '',
-  },
-  lg: {
-    grid: 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6',
-    card: 'min-h-52 p-6 sm:min-h-60 sm:p-8',
-    icon: 'h-20 w-20 sm:h-28 sm:w-28',
-    title: 'text-base mt-4 sm:mt-6 sm:text-xl',
-    sub: 'text-sm mt-1',
-    iconMt: '',
-  },
+const scaleConfig = {
+  xs: 'grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6',
+  sm: 'grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5',
+  md: 'grid-cols-1 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5',
+  lg: 'grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3',
 }
+
+const fileDragType = 'application/x-nanodrive-file-id'
 
 export function FolderGrid({
   items,
@@ -64,41 +30,58 @@ export function FolderGrid({
   onFolderOpen?: (folder: FolderItem) => void
   onDropItem?: (fileId: string, folderId: string) => void
 }) {
-  const cfg = scaleConfig[sizeScale]
   return (
-    <div className={cn('mt-3 grid', cfg.grid, mobileTwoColumns && sizeScale === 'md' && 'grid-cols-2')}>
-      {items.map((folder) => (
-        <Card
+    <div className={cn('mt-3 grid', scaleConfig[sizeScale], mobileTwoColumns && 'grid-cols-2')}>
+      {items.map(folder => (
+        <div
           key={folder.id || folder.name}
-          onClick={() => onFolderOpen?.(folder)}
           onContextMenu={(event) => onFolderMenu?.(event, folder)}
-          onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'move' }}
-          onDragEnter={(event) => { event.currentTarget.classList.add('bg-blue-50/50', 'border-blue-300') }}
-          onDragLeave={(event) => { event.currentTarget.classList.remove('bg-blue-50/50', 'border-blue-300') }}
-          onDrop={(event) => {
+          onDragOver={(event) => {
+            if (!onDropItem || !folder.id || !event.dataTransfer.types.includes(fileDragType)) return
             event.preventDefault()
-            event.currentTarget.classList.remove('bg-blue-50/50', 'border-blue-300')
-            const fileId = event.dataTransfer.getData('text/plain')
-            if (fileId && folder.id) onDropItem?.(fileId, folder.id)
+            event.dataTransfer.dropEffect = 'move'
+            event.currentTarget.classList.add('ring-2', 'ring-indigo-500')
           }}
-          className={cn(
-            'group relative flex cursor-pointer flex-col items-center justify-center transition hover:-translate-y-0.5 hover:shadow-md',
-            cfg.card,
-          )}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+              event.currentTarget.classList.remove('ring-2', 'ring-indigo-500')
+            }
+          }}
+          onDrop={(event) => {
+            event.currentTarget.classList.remove('ring-2', 'ring-indigo-500')
+            const fileId = event.dataTransfer.getData(fileDragType)
+            if (fileId && folder.id && onDropItem) {
+              event.preventDefault()
+              onDropItem(fileId, folder.id)
+            }
+          }}
+          className="group relative min-w-0 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] transition-colors hover:border-indigo-400"
         >
           <button
-            className="absolute z-10 right-2 top-2 flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 sm:right-3 sm:top-3"
-            onClick={(event) => { event.stopPropagation(); onFolderMenu?.(event, folder) }}
-            aria-label={`Open ${folder.name} menu`}
+            type="button"
+            className="flex w-full flex-col items-start gap-2 rounded-2xl p-3 text-left sm:p-4"
+            onClick={() => onFolderOpen?.(folder)}
+            title={folder.name}
+            aria-label={folder.name}
           >
-            <MoreVertical className="h-4 w-4" />
+            <FolderVisual folder={folder} className="size-9 transition-transform motion-safe:group-hover:scale-105" />
+            <span className="block w-full min-w-0">
+              <span className="block truncate text-sm font-semibold">{folder.name}</span>
+              <span className="mt-0.5 block truncate text-xs text-slate-500" title={folder.updated}>{folder.updated}</span>
+            </span>
           </button>
-          <FolderVisual folder={folder} className={cn('transition group-hover:scale-110', cfg.icon)} />
-          <h2 className={cn('line-clamp-2 text-center font-extrabold leading-tight', cfg.title)}>
-            <button type="button" className="text-inherit before:absolute before:inset-0" title={folder.name}>{folder.name}</button>
-          </h2>
-          <p className={cn('line-clamp-1 text-center text-slate-500', cfg.sub)}>{folder.updated}</p>
-        </Card>
+          {onFolderMenu && (
+            <button
+              type="button"
+              className="absolute right-1.5 top-1.5 flex size-10 items-center justify-center rounded-xl text-slate-500 hover:bg-indigo-500/10 sm:right-2 sm:top-2"
+              onClick={(event) => onFolderMenu(event, folder)}
+              aria-label={`Open ${folder.name} menu`}
+              aria-haspopup="menu"
+            >
+              <MoreHorizontal className="size-5" />
+            </button>
+          )}
+        </div>
       ))}
     </div>
   )
